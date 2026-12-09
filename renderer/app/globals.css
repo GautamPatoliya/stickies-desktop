@@ -571,11 +571,6 @@ main.wall { padding: 26px 34px; display: flex; flex-direction: column; gap: 22px
 
 /* ---------------- desk details ---------------- */
 .wall { position: relative; }
-/* the room's light moves through the day: cool morning, warm late afternoon, dim evening */
-.wall::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; transition: background 2s; }
-.wall[data-light='morning']::after { background: rgba(214, 230, 240, 0.12); }
-.wall[data-light='golden']::after { background: rgba(255, 196, 120, 0.09); }
-.wall[data-light='evening']::after { background: rgba(70, 60, 90, 0.06); }
 .wall > * { position: relative; z-index: 1; }
 .wall > .coffee { position: absolute; z-index: 0; }
 .coffee { width: 150px; height: 150px; pointer-events: none; opacity: 0.42; }
@@ -646,8 +641,6 @@ main.wall { padding: 26px 34px; display: flex; flex-direction: column; gap: 22px
 /* Friday: patterned washi tape */
 .friday .paper:not(.hold-pin):not(.hold-clip)::before { background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.55) 0 5px, rgba(232, 150, 120, 0.4) 5px 10px); }
 
-/* evening: a warm desk lamp from the top left */
-.wall[data-light='evening']::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse 60% 55% at 12% 0%, rgba(255, 214, 150, 0.16), transparent 70%); }
 
 /* paper bits when something is done */
 .bit { position: fixed; z-index: 500; pointer-events: none; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12); }

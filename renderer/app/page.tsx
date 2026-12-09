@@ -18,7 +18,7 @@ import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
 import { Stamp } from '@/components/Stamp';
 import { Masonry } from '@/components/Masonry';
-import { CoffeeRing, Curl, DayArc, emptyLine, festivalOf, Garland, lightOf, MarginDoodle, marginNote, paperBurst, Plant, TearCalendar, useOncePerDay, WeekSlip } from '@/components/Desk';
+import { CoffeeRing, Curl, DayArc, emptyLine, festivalOf, Garland, MarginDoodle, marginNote, paperBurst, Plant, TearCalendar, useOncePerDay, WeekSlip } from '@/components/Desk';
 import { ComposerHost, NewNoteButton, useComposer } from '@/components/Composer';
 
 
@@ -90,7 +90,7 @@ export default function Wall() {
   return (
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
-      <main className={`wall ${now.getDay() === 5 ? 'friday' : ''} ${festivalOf(now) ? 'festive' : ''}`} data-light={lightOf(now)}>
+      <main className={`wall ${now.getDay() === 5 ? 'friday' : ''} ${festivalOf(now) ? 'festive' : ''}`}>
         {settings.doodles && <GapDoodles key={view} scope={view} />}
         {view === 'wall' && <MarginDoodle now={now} />}
         <Garland now={now} />

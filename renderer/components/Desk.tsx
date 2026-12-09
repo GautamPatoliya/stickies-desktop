@@ -13,15 +13,6 @@ function dayKeyNum(d: Date) {
   return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 }
 
-/** Where the light is in the day, for the wall's faint tint. */
-export function lightOf(now: Date): 'morning' | 'day' | 'golden' | 'evening' {
-  const h = now.getHours() + now.getMinutes() / 60;
-  if (h < 10.5) return 'morning';
-  if (h < 16) return 'day';
-  if (h < 18.5) return 'golden';
-  return 'evening';
-}
-
 /** The work day as a little sun arc: the sun moves across while you work, a moon comes up after. */
 export function DayArc({ now, settings }: { now: Date; settings: Settings }) {
   const mins = now.getHours() * 60 + now.getMinutes();
