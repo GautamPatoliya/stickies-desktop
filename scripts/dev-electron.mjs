@@ -10,9 +10,16 @@ const bin = (n) => path.join(root, 'node_modules', '.bin', process.platform === 
 const out = path.join(root, 'dist-electron');
 
 const tsc = spawn(bin('tsc'), ['-p', 'electron/tsconfig.json', '--watch', '--preserveWatchOutput'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], shell: process.platform === 'win32' });
+// tsc --watch always re-emits everything once at start: wait for that, then launch,
+// and only treat later emits as code changes (otherwise Electron starts twice).
+let ready = false;
 tsc.stdout.on('data', (d) => {
   const s = String(d).trim();
-  if (/error/i.test(s)) console.log(s);
+  if (/error TS/i.test(s)) console.log(s);
+  if (!ready && /Watching for file changes/.test(s)) {
+    ready = true;
+    start();
+  }
 });
 
 let app = null;
@@ -39,11 +46,10 @@ function restart() {
 
 let timer = null;
 fs.watch(out, { recursive: true }, (_e, file) => {
-  if (!file || !file.endsWith('.js')) return;
+  if (!ready || !file || !file.endsWith('.js')) return;
   clearTimeout(timer);
   timer = setTimeout(restart, 600);
 });
-start();
 
 const stop = () => {
   restarting = true;
