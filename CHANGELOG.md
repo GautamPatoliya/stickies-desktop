@@ -2,6 +2,8 @@
 
 ## 0.1.0 - 2026-12-09
 
+* New "need a start?" ideas that change with the time of day: things people actually set at work (standup every weekday, clear the inbox at 11, stretch at 4pm, submit timesheet friday 5pm, share today's update at 6pm…), each showing how to write a time or a repeat.
+* Fixed: "tomorrow's" and "today's" in a note were read as a date, so "write tomorrow's top 3 at 6:30pm" became "write 's top 3" at 9 am. They now stay in the title and the time is kept.
 * Settings → notes → "doodles on the wall": turn the pressed doodles off everywhere (on by default).
 * Pressed doodles: a Gen Z set (smileys, peace sign, rainbow, disco ball, cassette, cherries, sneakers…) softly pressed into the wall's empty spots, header included, in mixed sizes. Each page gets its doodles the first time you open it each day, with a press-in as they come into view; after that they stay exactly where they are all day, show up instantly with no animation, and never move. If a note later lands on one, it just fades out. Drawings from Phosphor Icons (MIT).
 * Settings is part of the wall now: its cards are taped up and it gets its own pressed doodles.

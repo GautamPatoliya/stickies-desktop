@@ -206,3 +206,14 @@ test('doodles are on by default and survive old settings files', async () => {
   assert.equal(normalizeSettings({ name: 'a' }).doodles, true);
   assert.equal(normalizeSettings({ doodles: false }).doodles, false);
 });
+
+test("possessive day words stay in the title: tomorrow's top 3 at 6:30pm", () => {
+  const now = new Date(2026, 11, 9, 15, 0);
+  const a = parseInput("write tomorrow's top 3 at 6:30pm", now);
+  assert.equal(a.title, "write tomorrow's top 3");
+  assert.equal(a.dueAt?.getDate(), 9);
+  assert.equal(a.dueAt?.getHours(), 18);
+  assert.equal(a.dueAt?.getMinutes(), 30);
+  assert.equal(parseInput("share today's update at 6pm", now).title, "share today's update");
+  assert.equal(parseInput('send the report tomorrow', now).dueAt?.getDate(), 10);
+});

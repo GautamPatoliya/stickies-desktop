@@ -128,7 +128,9 @@ export function describeWhen(due: Date | null, repeat: Repeat, now = new Date())
 export function parseInput(input: string, now = new Date()): Parsed {
   const raw = input.trim();
   const { repeat, rest } = extractRepeat(raw);
-  let text = rest;
+  // "tomorrow's top 3", "today's update": a possessive day word is part of the title, not a date
+  const kept: string[] = [];
+  let text = rest.replace(/\b(today|tomorrow|tonight|yesterday)(['’]s)\b/gi, (m) => `\u2060${kept.push(m) - 1}\u2060`);
   let dueAt: Date | null = null;
 
   const bareIn = text.match(/\bin\s+(\d+)\s*$/i);
@@ -174,6 +176,7 @@ export function parseInput(input: string, now = new Date()): Parsed {
     dueAt = nextAt(now, h, m, repeat.days);
   }
 
+  text = text.replace(/\u2060(\d+)\u2060/g, (_, i) => kept[Number(i)]);
   const title = cleanTitle(text) || cleanTitle(raw) || raw;
   return { title, dueAt, repeat, color: guessColor(raw), summary: describeWhen(dueAt, repeat, now) };
 }

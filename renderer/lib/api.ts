@@ -30,7 +30,7 @@ function mockBridge(): Bridge {
     { text: 'submit the design review', dueAt: at(12), repeat: { kind: 'none' }, color: 'butter' },
     { text: 'drink water', dueAt: at(100), repeat: { kind: 'interval', minutes: 120 } },
     { text: 'reply to the client thread', dueAt: at(160), repeat: { kind: 'none' }, paper: 'notebook' },
-    { text: 'book a room for friday sync', dueAt: at(240), repeat: { kind: 'none' }, color: 'lilac' },
+    { text: '1:1 prep for friday', dueAt: at(240), repeat: { kind: 'none' }, color: 'lilac' },
     { text: "write tomorrow's top 3", dueAt: at(400), repeat: { kind: 'workdays' }, paper: 'grid' },
     { text: 'submit expense claims', dueAt: at(60 * 60), repeat: { kind: 'none' }, paper: 'kraft' },
     { text: 'quarterly goals check-in', dueAt: at(60 * 90), repeat: { kind: 'none' }, paper: 'card' },

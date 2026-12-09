@@ -33,7 +33,13 @@ const ComposerCtx = createContext<Ctx>({ open: () => {}, isOpen: false, stuck: 0
 export const useComposer = () => useContext(ComposerCtx);
 
 const PICKABLE = STICKERS.filter((s) => s !== 'wish');
-const IDEAS = ['send the weekly report', 'reply to the client thread', 'book a room for the sync', 'update the project tracker', 'submit expense claims', 'follow up with the team'];
+/** Starters people actually set at work, by time of day. Each one shows off a time or a repeat. */
+function ideasFor(now: Date): string[] {
+  const h = now.getHours();
+  if (h < 12) return ['standup at 10:30 every weekday', 'clear the inbox at 11', 'drink water every 2 hours', 'check PR reviews after lunch'];
+  if (h < 16) return ['follow up with design at 3pm', 'stretch at 4pm', 'take a screen break every hour', 'submit timesheet friday 5pm'];
+  return ["share today's update at 6pm", "write tomorrow's top 3 at 6:30pm", '1:1 prep tomorrow 10am', 'drink water every 2 hours'];
+}
 const spring = { type: 'spring', stiffness: 380, damping: 32 } as const;
 
 export function ComposerHost({ settings, notes, children }: { settings: Settings | null; notes: Note[]; children: ReactNode }) {
@@ -260,7 +266,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
               exit={{ opacity: 0, transition: { duration: 0.1 } }}
             >
               <span>need a start?</span>
-              {IDEAS.slice(0, 4).map((i) => (
+              {ideasFor(new Date()).map((i) => (
                 <button key={i} className="chip" tabIndex={text ? -1 : 0} onClick={() => { setText(i); ta.current?.focus(); }}>
                   {i}
                 </button>
