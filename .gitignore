@@ -3,6 +3,7 @@ dist-electron/
 release/
 renderer/.next/
 renderer/.next-build/
+renderer/.next-dev/
 renderer/out/
 *.tsbuildinfo
 .DS_Store

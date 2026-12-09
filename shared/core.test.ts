@@ -6,6 +6,7 @@ import { completeNote, createNote, snoozeNote } from './notes';
 import { DEFAULT_SETTINGS, type Settings } from './types';
 import { firstDue, STARTERS } from './starters';
 import { holdFor } from './hold';
+import { describeRepeat, habitLine, lastWeek } from './habits';
 import { isWorkTime } from './recur';
 
 // Tuesday 8 Dec 2026, 4:18 pm local
@@ -116,4 +117,17 @@ test('hold: presenting beats focus beats quiet hours', () => {
   assert.equal(holdFor(night, s, { presenting: false, focus: true }), 'focus');
   assert.equal(holdFor(day, s, { presenting: true, focus: true }), 'presenting');
   assert.equal(holdFor(day, { ...s, pausedUntil: new Date(day.getTime() + 60_000).toISOString() }, none), 'presenting');
+});
+
+test('habits: repeat labels, week row, kind lines', () => {
+  assert.equal(describeRepeat({ kind: 'interval', minutes: 120 }, true), 'every 2h · work hours');
+  assert.equal(describeRepeat({ kind: 'interval', minutes: 90 }, false), 'every 1h 30m');
+  assert.equal(describeRepeat({ kind: 'weekly', days: [1, 4] }, false), 'mon, thu');
+  const week = lastWeek(['2026-12-07', '2026-12-08'], NOW);
+  assert.equal(week.length, 7);
+  assert.deepEqual(week.slice(-2).map((d) => d.done), [true, true]);
+  assert.equal(week[6].today, true);
+  assert.equal(habitLine({ doneDays: ['2026-12-07', '2026-12-08'] }, NOW), '2 days in a row');
+  assert.equal(habitLine({ doneDays: ['2026-12-01'] }, NOW), 'fresh start today');
+  assert.equal(habitLine({ doneDays: [] }, NOW), 'first one today');
 });

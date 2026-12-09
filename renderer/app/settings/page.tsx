@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { play } from '@/lib/sound';
 import { api, hhmmToMin, minToHHMM, useSettings, type AppInfo, type UpdateInfo } from '@/lib/api';
 import { Shell } from '@/components/Shell';
 import { PAPERS, type Settings } from '@shared/types';
@@ -91,6 +92,19 @@ export default function SettingsPage() {
                 <option value="top-right">top-right</option>
                 <option value="top-left">top-left</option>
               </select>
+            </div>
+            <div className="srow">
+              <span className="k">paper sounds <span className="note-s">· quiet, never in quiet hours or while presenting</span></span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {s.sound && (
+                  <button className="btn" onClick={() => play('arrive')}>
+                    hear it
+                  </button>
+                )}
+                <button className={`tg ${s.sound ? 'on' : ''}`} role="switch" aria-checked={s.sound} onClick={() => { set({ sound: !s.sound }); if (!s.sound) play('tap'); }}>
+                  <i />
+                </button>
+              </span>
             </div>
             <div className="srow">
               <span className="k">pause notes (presenting, deep work)</span>

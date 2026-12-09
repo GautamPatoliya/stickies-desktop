@@ -87,7 +87,8 @@ function createOverlay() {
     alwaysOnTop: true,
     show: false,
     backgroundColor: '#00000000',
-    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false },
+    // notes arrive with no click first, so their (optional) sounds must not wait for a gesture
+    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });

@@ -275,3 +275,24 @@ main.wall { padding: 26px 34px; display: flex; flex-direction: column; gap: 22px
 .btn { border: 1.5px solid var(--ink); background: #fff; border-radius: 10px; padding: 8px 14px; font: 600 13px 'DM Sans'; }
 .btn.p { background: var(--ink); color: var(--paper); }
 .note-s { font-size: 12.5px; color: var(--muted); }
+
+/* habits */
+.habits { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 22px; margin-bottom: 26px; }
+.habit { min-height: 150px; }
+.habit .t { font-size: 12px; opacity: 0.65; margin-top: 2px; }
+.week { display: flex; gap: 6px; margin-top: 14px; }
+.week span { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; opacity: 0.55; text-transform: uppercase; }
+.week span.today { opacity: 0.9; }
+.week i { width: 22px; height: 22px; border-radius: 50%; border: 1.5px dashed rgba(43, 38, 32, 0.22); display: grid; place-items: center; }
+.week span.today i { border-style: solid; border-color: rgba(43, 38, 32, 0.4); }
+.week span.done i { border-color: transparent; }
+.week span.done { opacity: 0.8; }
+.habit .line { font: 600 17px/1.1 Caveat, cursive; margin-top: 10px; opacity: 0.8; }
+.stamp { display: inline-grid; place-items: center; color: #a83a2c; opacity: 0.9; mix-blend-mode: multiply; position: relative; }
+.stamp b { position: absolute; font: 700 13px Caveat, cursive; }
+.ideas { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 30px; }
+.ideas .k { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.ideas .chip { border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: 6px 12px; font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.ideas .chip:hover { border-style: solid; background: #fff; }
+.pop .pressed { position: absolute; right: 14px; top: 22px; display: flex; flex-direction: row-reverse; align-items: center; gap: 4px; pointer-events: none; }
+.pop .pressed .hand { font-size: 18px; color: #a83a2c; opacity: 0.85; transform: rotate(-6deg); }

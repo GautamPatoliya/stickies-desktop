@@ -6,10 +6,12 @@ import { AnimatePresence, motion, useMotionValue, useReducedMotion, type PanInfo
 import { api, fmtTime, useNotes, usePresence, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
-import { streak } from '@shared/recur';
+import { dayKey, streak } from '@shared/recur';
+import { Stamp } from '@/components/Stamp';
+import { play, type PaperSound } from '@/lib/sound';
 import type { Note } from '@shared/types';
 
-type Leave = 'done' | 'snooze';
+type Leave = 'done' | 'snooze' | 'stamp';
 const MAX_VISIBLE = 3;
 const NOTE_W = 280;
 
@@ -81,7 +83,13 @@ export default function Overlay() {
     return at;
   };
 
+  // sounds only when switched on, and never while held (quiet hours, Focus, presenting)
+  const sound = (k: PaperSound) => {
+    if (settings?.sound && !hold) play(k);
+  };
+
   const common = {
+    sound,
     side,
     tucked,
     onLeave: leave,
@@ -138,6 +146,7 @@ export default function Overlay() {
 function DeskNote({
   note,
   index,
+  sound,
   side,
   tucked,
   leaving,
@@ -151,6 +160,7 @@ function DeskNote({
 }: {
   note: Note;
   index: number;
+  sound: (k: PaperSound) => void;
   side: 'left' | 'right';
   tucked: boolean;
   leaving?: Leave;
@@ -184,8 +194,29 @@ function DeskNote({
     return () => clearInterval(t);
   }, [note.dueAt]);
 
-  const done = () => onLeave(note.id, 'done', () => api.done(note.id));
-  const snooze = (at: Date) => onLeave(note.id, 'snooze', () => api.snoozeUntil(note.id, at));
+  // a habit isn't thrown away when done: it gets an ink stamp, then lifts off until next time
+  const habit = note.repeat.kind !== 'none';
+  const [stamped, setStamped] = useState(false);
+  const after = streak([...note.doneDays, dayKey(new Date())], new Date());
+  const done = () => {
+    if (leaving || stamped) return;
+    if (!habit) {
+      sound('scrunch');
+      return onLeave(note.id, 'done', () => api.done(note.id));
+    }
+    setStamped(true);
+    sound('stamp');
+    setTimeout(() => onLeave(note.id, 'stamp', () => api.done(note.id)), still ? 150 : 750);
+  };
+  const snooze = (at: Date) => {
+    sound('fold');
+    onLeave(note.id, 'snooze', () => api.snoozeUntil(note.id, at));
+  };
+  // a soft slide as it lands (not for notes already pinned when the layer loads)
+  useEffect(() => {
+    if (!note.pin && !tucked) sound('arrive');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -207,6 +238,8 @@ function DeskNote({
   // tucked away (presenting / quiet): slip off the edge quietly, never the done scrunch
   const exit = !leaving && tucked
     ? { x: 300 * away, opacity: 0, transition: { duration: 0.25, ease: 'easeIn' as const } }
+    : leaving === 'stamp'
+      ? { y: -36, opacity: 0, transition: { duration: 0.4, ease: 'easeIn' as const } }
     : leaving === 'snooze'
       ? { x: 340 * away, scaleY: 0.12, rotate: 8 * away, opacity: 0, transition: { duration: 0.5, ease: [0.5, 0, 0.75, 0] as const } }
       : {
@@ -236,6 +269,7 @@ function DeskNote({
     if (Math.hypot(info.offset.x, info.offset.y) < 6) return;
     const at = onPin(note.id, base.current.x + info.offset.x, base.current.y + info.offset.y);
     flushSync(() => setPin(at));
+    sound('tap');
     dx.set(0);
     dy.set(0);
   };
@@ -291,7 +325,13 @@ function DeskNote({
               {note.text}
             </motion.span>
           </h3>
-          {note.repeat.kind !== 'none' && days > 1 && <p>{days} days in a row. nice.</p>}
+          {habit && days > 1 && !stamped && <p>{days} days in a row. nice.</p>}
+          {stamped && (
+            <div className="pressed">
+              <Stamp size={54} angle={(note.look.tearSeed % 24) - 12} press={!still} />
+              {after > 1 && <span className="hand">day {after}</span>}
+            </div>
+          )}
           {note.snoozeCount > 1 && <p>snoozed {note.snoozeCount}×, no rush.</p>}
 
           <AnimatePresence mode="wait" initial={false}>

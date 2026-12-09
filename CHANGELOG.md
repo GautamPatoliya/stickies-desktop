@@ -15,4 +15,7 @@
 * Notes lift a little under your mouse, and one left waiting sways now and then.
 * No pop-ups while you present: notes stay hidden during a full-screen app, a Zoom screen share (or Windows presentation mode) and arrive afterwards. Use the tray's pause for shares Stickies can't see.
 * In quiet hours and Focus / Do Not Disturb (Mac), notes wait in a small tab at the screen edge; click it to see them. Quiet hours look a little warmer.
+* Habits screen: how often, when it's next, the last week as little ink stamps, and one kind line ("3 days in a row", "fresh start today"). Add water, stretch, lunch and more in one click.
+* Finishing a habit stamps the note with an ink mark and the day count, then it lifts off until next time.
+* Optional paper sounds (off by default; never in quiet hours, Focus or while presenting).
 * Pause notes for an hour from the tray when you are presenting.

@@ -42,7 +42,7 @@ export function Shell({ view, onView, children }: { view: View; onView?: (v: Vie
         <div className="logo hand">s</div>
         <div className="nodrag" style={{ display: 'contents' }}>
           {item('wall', 'Wall')}
-          {item('repeat', 'Repeating')}
+          {item('repeat', 'Habits')}
           {item('crumpled', 'Crumpled')}
         </div>
         <div className="sp" />

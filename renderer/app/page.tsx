@@ -8,7 +8,10 @@ import { Paper } from '@/components/Paper';
 import { Shell, type View } from '@/components/Shell';
 import { parseInput } from '@shared/parse';
 import { dayKey, streak } from '@shared/recur';
-import { PAPERS, type Note, type Paper as PaperKind } from '@shared/types';
+import { PAPERS, type Note, type Paper as PaperKind, type Settings } from '@shared/types';
+import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
+import { firstDue, STARTERS } from '@shared/starters';
+import { Stamp } from '@/components/Stamp';
 
 const CHIPS = [
   { label: 'in 10m', add: 'in 10 minutes' },
@@ -95,7 +98,7 @@ export default function Wall() {
             </div>
             <div>
               {view === 'repeat' ? (
-                <Section title="REPEATING" notes={open.filter((n) => n.repeat.kind !== 'none')} now={now} empty="no habits yet. try “water every 2h”." />
+                <Habits notes={open.filter((n) => n.repeat.kind !== 'none')} now={now} settings={settings} />
               ) : (
                 <>
                   <Section title="TODAY" notes={today} now={now} empty="that's all for today." />
@@ -287,6 +290,85 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
           {when}
           {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
         </div>
+      </Paper>
+    </motion.div>
+  );
+}
+
+/** Repeating notes as habits: what, how often, the last week in stamps, and one kind line. */
+function Habits({ notes, now, settings }: { notes: Note[]; now: Date; settings: Settings }) {
+  const have = new Set(notes.map((n) => n.text.toLowerCase()));
+  const ideas = STARTERS.filter((s) => !have.has(s.text.toLowerCase()));
+  return (
+    <>
+      <div className="sec">HABITS</div>
+      {notes.length === 0 ? (
+        <div className="nothing">no habits yet. try “water every 2h”, or pick one below.</div>
+      ) : (
+        <motion.div className="habits" layout>
+          <AnimatePresence>
+            {notes.map((n) => (
+              <HabitCard key={n.id} note={n} now={now} />
+            ))}
+          </AnimatePresence>
+        </motion.div>
+      )}
+      {ideas.length > 0 && (
+        <div className="ideas">
+          <span className="k">add one</span>
+          {ideas.map((s) => (
+            <button
+              key={s.id}
+              className="chip"
+              title={s.when}
+              onClick={() =>
+                void api.createNote({ text: s.text, dueAt: firstDue(s, settings, new Date()).toISOString(), repeat: s.repeat, workOnly: s.workOnly, color: s.color })
+              }
+            >
+              + {s.text}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function HabitCard({ note, now }: { note: Note; now: Date }) {
+  const week = lastWeek(note.doneDays, now);
+  const due = note.dueAt ? new Date(note.dueAt) : null;
+  const next = note.state === 'due' ? 'on your desk now' : due ? `next ${sameDay(due, now) ? fmtTime(due) : relative(due, now)}` : '';
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: -20, rotate: -4 }}
+      animate={{ opacity: 1, y: 0, rotate: 0 }}
+      exit={{ opacity: 0, y: 10, transition: { duration: 0.2 } }}
+      transition={{ type: 'spring', stiffness: 300, damping: 22 }}
+    >
+      <Paper paper={note.paper} color={note.color} look={note.look} className="habit">
+        <div className="tools">
+          <button title="done for now" aria-label="done for now" onClick={() => void api.done(note.id)}>
+            <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
+          </button>
+          <button title="stop this habit" aria-label="delete" onClick={() => void api.remove(note.id)}>
+            <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+          </button>
+        </div>
+        <h3 className="hand">{note.text}</h3>
+        <div className="t">
+          {describeRepeat(note.repeat, note.workOnly)}
+          {next && ` · ${next}`}
+        </div>
+        <div className="week">
+          {week.map((d, i) => (
+            <span key={d.key} className={`${d.today ? 'today' : ''}${d.done ? ' done' : ''}`} title={d.key}>
+              <i>{d.done && <Stamp size={24} angle={((note.look.tearSeed >> i) % 30) - 15} />}</i>
+              {d.label}
+            </span>
+          ))}
+        </div>
+        <div className="line">{habitLine(note, now)}</div>
       </Paper>
     </motion.div>
   );
