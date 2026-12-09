@@ -2,7 +2,7 @@
 
 ## 0.1.0 - 2026-12-09
 
-* Pressed doodles: the wall's empty spots, header included, get a few line drawings pressed into the paper like a blind letterpress: a shadowed upper edge and a lit lower edge, with the wall's texture showing through. They come in mixed sizes and press in as they scroll into view. A fresh random set is picked the first time you open Stickies each day and stays all day. They're placed by measuring what's on screen, so they never touch a note, a word or a button. Drawings from Phosphor Icons (MIT).
+* Pressed doodles: a Gen Z set (smileys, peace sign, rainbow, disco ball, cassette, cherries, sneakers…) softly pressed into the wall's empty spots, header included, in mixed sizes. Each page gets its doodles the first time you open it each day, with a press-in as they come into view; after that they stay exactly where they are all day, show up instantly with no animation, and never move. If a note later lands on one, it just fades out. Drawings from Phosphor Icons (MIT).
 * Settings is part of the wall now: its cards are taped up and it gets its own pressed doodles.
 * The logo sticker is full size again, with less empty space above it.
 * Stickers never cover buttons: in Up Next the sticker sits beside the countdown, and on desktop notes it moves to the top corner.
