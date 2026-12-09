@@ -1,0 +1,100 @@
+export type Paper = 'sticky' | 'notebook' | 'grid' | 'kraft' | 'card';
+export type NoteColor = 'butter' | 'peach' | 'mint' | 'lilac' | 'sky' | 'pink';
+
+export const PAPERS: Paper[] = ['sticky', 'notebook', 'grid', 'kraft', 'card'];
+export const COLORS: NoteColor[] = ['butter', 'peach', 'mint', 'lilac', 'sky', 'pink'];
+
+export type Repeat =
+  | { kind: 'none' }
+  | { kind: 'interval'; minutes: number }
+  | { kind: 'daily' }
+  | { kind: 'workdays' }
+  | { kind: 'weekly'; days: number[] };
+
+/** Generated once at creation and kept forever, so a note always looks the same. */
+export interface NoteLook {
+  tilt: number;
+  tapeX: number;
+  tapeW: number;
+  tapeAngle: number;
+  tearSeed: number;
+}
+
+/** waiting = scheduled, due = on the desktop now, done = crumpled. */
+export type NoteState = 'waiting' | 'due' | 'done';
+
+export interface Note {
+  id: string;
+  text: string;
+  dueAt: string | null;
+  repeat: Repeat;
+  /** Interval repeats only fire inside working days and hours. */
+  workOnly: boolean;
+  paper: Paper;
+  color: NoteColor;
+  look: NoteLook;
+  state: NoteState;
+  snoozeCount: number;
+  createdAt: string;
+  doneAt: string | null;
+  /** Days (YYYY-MM-DD) this repeating note was completed, newest last, capped. */
+  doneDays: string[];
+}
+
+export interface Settings {
+  version: 1;
+  name: string;
+  /** 0 = Sunday … 6 = Saturday (same as Daybook). */
+  workingDays: number[];
+  workStartMin: number;
+  workEndMin: number;
+  quietStartMin: number;
+  quietEndMin: number;
+  launchAtLogin: boolean;
+  sound: boolean;
+  arrive: 'top-right' | 'top-left';
+  defaultPaper: Paper;
+  onboarded: boolean;
+  /** ISO time; while in the future no note pops up (presenting / focus). */
+  pausedUntil: string | null;
+  profileSource: 'daybook' | 'manual';
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  version: 1,
+  name: '',
+  workingDays: [1, 2, 3, 4, 5],
+  workStartMin: 10 * 60,
+  workEndMin: 19 * 60,
+  quietStartMin: 22 * 60,
+  quietEndMin: 8 * 60,
+  launchAtLogin: true,
+  sound: false,
+  arrive: 'top-right',
+  defaultPaper: 'sticky',
+  onboarded: false,
+  pausedUntil: null,
+  profileSource: 'manual',
+};
+
+export interface NoteDraft {
+  text: string;
+  dueAt: string | null;
+  repeat: Repeat;
+  workOnly?: boolean;
+  paper?: Paper;
+  color?: NoteColor;
+}
+
+export interface DaybookProfile {
+  name: string;
+  workingDays: number[];
+  workStartMin: number;
+  workEndMin: number;
+}
+
+export type UpdateState =
+  | { status: 'idle' | 'checking' | 'none' }
+  | { status: 'available' | 'downloading'; version: string; percent?: number }
+  | { status: 'ready'; version: string }
+  | { status: 'error'; message: string };

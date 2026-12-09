@@ -1,0 +1,315 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'motion/react';
+import { api, fmtTime, relative, useNotes, useNow, useSettings } from '@/lib/api';
+import { Paper } from '@/components/Paper';
+import { Shell, type View } from '@/components/Shell';
+import { parseInput } from '@shared/parse';
+import { dayKey, streak } from '@shared/recur';
+import { PAPERS, type Note, type Paper as PaperKind } from '@shared/types';
+
+const CHIPS = [
+  { label: 'in 10m', add: 'in 10 minutes' },
+  { label: 'in 1h', add: 'in 1 hour' },
+  { label: 'tonight', add: 'tonight' },
+  { label: 'tmrw am', add: 'tomorrow 9am' },
+];
+
+function greeting(name: string, now: Date) {
+  const n = name || 'there';
+  const day = now.toLocaleDateString('en-IN', { weekday: 'long' }).toLowerCase();
+  const h = now.getHours();
+  if (h < 12) return `good morning, ${n}`;
+  if (h >= 21) return `late one, ${n}`;
+  return `hey ${n}, chill ${day} so far`;
+}
+
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+
+export default function Wall() {
+  const router = useRouter();
+  const notes = useNotes();
+  const settings = useSettings();
+  const now = useNow(1000);
+  const [view, setView] = useState<View>('wall');
+
+  useEffect(() => {
+    if (settings && !settings.onboarded) router.replace('/onboarding/');
+  }, [settings, router]);
+
+  const open = notes.filter((n) => n.state !== 'done');
+  const byTime = (a: Note, b: Note) => +new Date(a.dueAt ?? 8.64e15) - +new Date(b.dueAt ?? 8.64e15);
+  const sorted = [...open].sort(byTime);
+  const upNext = sorted.find((n) => n.dueAt) ?? null;
+  const rest = sorted.filter((n) => n !== upNext);
+  const today = rest.filter((n) => n.state === 'due' || (n.dueAt && sameDay(new Date(n.dueAt), now)));
+  const later = rest.filter((n) => !today.includes(n));
+  const crumpled = notes.filter((n) => n.state === 'done').sort((a, b) => +new Date(b.doneAt!) - +new Date(a.doneAt!));
+  const crumpledToday = crumpled.filter((n) => sameDay(new Date(n.doneAt!), now));
+  const doneToday = crumpledToday.length + notes.filter((n) => n.repeat.kind !== 'none' && n.doneDays.at(-1) === dayKey(now)).length;
+  const dueNow = open.filter((n) => n.state === 'due').length;
+  const habits = notes
+    .filter((n) => n.repeat.kind !== 'none')
+    .map((n) => ({ n, d: streak(n.doneDays, now) }))
+    .filter((x) => x.d >= 2)
+    .slice(0, 3);
+
+  const todayCount = today.length + (upNext && upNext.dueAt && sameDay(new Date(upNext.dueAt), now) ? 1 : 0);
+
+  // time-dependent text only after settings load in the browser (prerender has neither)
+  if (!settings) return <Shell view={view} onView={setView}><main className="wall" /></Shell>;
+
+  return (
+    <Shell view={view} onView={setView}>
+      <main className="wall">
+        <header>
+          <div>
+            <h1>{greeting(settings.name, now)}</h1>
+            <div className="sub">
+              {todayCount} {todayCount === 1 ? 'thing' : 'things'} today · {doneToday} done ·{' '}
+              {dueNow ? `${dueNow} waiting on your desk` : 'nothing overdue'}
+            </div>
+          </div>
+          <div className="streaks">
+            {habits.map(({ n, d }) => (
+              <span className="pill" key={n.id}>
+                <i style={{ background: `var(--${n.color})`, filter: 'saturate(1.6) brightness(.85)' }} />
+                {n.text} <b>{d} days</b>
+              </span>
+            ))}
+          </div>
+        </header>
+
+        <QuickAdd defaultPaper={settings.defaultPaper} />
+
+        {view === 'crumpled' ? (
+          <Crumpled notes={crumpled} />
+        ) : (
+          <section className="board">
+            <div>
+              <div className="label">UP NEXT</div>
+              {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">nothing scheduled.<br />enjoy the quiet.</div>}
+              <div className="vibe">{now.getHours() >= 21 ? 'rest counts too.' : "no rush, you've got this ✿"}</div>
+            </div>
+            <div>
+              {view === 'repeat' ? (
+                <Section title="REPEATING" notes={open.filter((n) => n.repeat.kind !== 'none')} now={now} empty="no habits yet. try “water every 2h”." />
+              ) : (
+                <>
+                  <Section title="TODAY" notes={today} now={now} empty="that's all for today." />
+                  <Section title="LATER" notes={later} now={now} empty="nothing later. clean slate." />
+                  {crumpledToday.length > 0 && (
+                    <div className="crumple">
+                      <div className="balls">
+                        {crumpledToday.slice(0, 3).map((n) => (
+                          <div className="ball" key={n.id} />
+                        ))}
+                      </div>
+                      <span>
+                        {crumpledToday.length} crumpled today · <u onClick={() => setView('crumpled')}>see</u>
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
+      </main>
+    </Shell>
+  );
+}
+
+function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
+  const [text, setText] = useState('');
+  const [paper, setPaper] = useState<PaperKind>(defaultPaper);
+  const input = useRef<HTMLInputElement>(null);
+  const parsed = useMemo(() => (text.trim() ? parseInput(text) : null), [text]);
+  useEffect(() => setPaper(defaultPaper), [defaultPaper]);
+
+  const stick = async () => {
+    if (!parsed) return;
+    await api.createNote({ text: parsed.title, dueAt: parsed.dueAt?.toISOString() ?? null, repeat: parsed.repeat, paper, color: parsed.color });
+    setText('');
+    input.current?.focus();
+  };
+
+  return (
+    <>
+      <div className="add">
+        <input
+          ref={input}
+          value={text}
+          placeholder="remind me to… “call mom at 7pm”"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void stick()}
+        />
+        {CHIPS.map((c) => (
+          <button key={c.label} className="chip" onClick={() => setText((t) => `${t.trim()} ${c.add}`.trim())}>
+            {c.label}
+          </button>
+        ))}
+        <div className="papers" role="radiogroup" aria-label="paper">
+          {PAPERS.map((p) => (
+            <button key={p} className={`sw-${p} ${paper === p ? 'on' : ''}`} title={p} aria-label={p} onClick={() => setPaper(p)} />
+          ))}
+        </div>
+        <kbd>{typeof window !== 'undefined' && window.stickies?.platform === 'darwin' ? '⌘⇧Space' : 'Ctrl+Shift+Space'}</kbd>
+        <button className="go" disabled={!parsed} onClick={() => void stick()}>
+          Stick it
+        </button>
+      </div>
+      <div className="hint">
+        {parsed ? (
+          <>
+            <span>→ <b>{parsed.title}</b></span>
+            <span>{parsed.summary}</span>
+          </>
+        ) : (
+          <>
+            try <b>“water every 2h”</b> · <b>“call mom sun 7pm”</b> · <b>“pay bill fri”</b>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function UpNext({ note, now }: { note: Note; now: Date }) {
+  const due = new Date(note.dueAt!);
+  const ms = due.getTime() - now.getTime();
+  const mins = Math.max(0, Math.ceil(ms / 60_000));
+  const created = new Date(note.createdAt).getTime();
+  const total = Math.max(due.getTime() - created, 60_000);
+  const pct = Math.min(100, Math.max(0, 100 - (ms / total) * 100));
+  const big = mins >= 60 ? { n: `${Math.floor(mins / 60)}h`, u: mins % 60 ? `${mins % 60}m` : '' } : { n: String(mins), u: 'min' };
+  return (
+    <motion.div className="hero" key={note.id} initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
+      <Paper paper={note.paper} color={note.color} look={{ ...note.look, tilt: -2 }}>
+        <h3 className="hand">{note.text}</h3>
+        <div className="count">
+          {note.state === 'due' ? 'now' : big.n}
+          {note.state !== 'due' && <small> {big.u}</small>}
+        </div>
+        <div className="bar"><i style={{ width: `${note.state === 'due' ? 100 : pct}%` }} /></div>
+        <div className="t">
+          <span className="live" /> {fmtTime(due)}
+          {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
+        </div>
+        <div className="acts">
+          <button onClick={() => void api.snooze(note.id, 15)}>Snooze</button>
+          <button className="p" onClick={() => void api.done(note.id)}>
+            {note.state === 'due' ? 'Done' : 'Done early'}
+          </button>
+        </div>
+      </Paper>
+    </motion.div>
+  );
+}
+
+function Section({ title, notes, now, empty }: { title: string; notes: Note[]; now: Date; empty: string }) {
+  return (
+    <>
+      <div className="sec">{title}</div>
+      {notes.length === 0 ? (
+        <div className="nothing">{empty}</div>
+      ) : (
+        <motion.div className="grid" layout>
+          <AnimatePresence>
+            {notes.map((n) => (
+              <WallNote key={n.id} note={n} now={now} />
+            ))}
+          </AnimatePresence>
+        </motion.div>
+      )}
+    </>
+  );
+}
+
+function WallNote({ note, now }: { note: Note; now: Date }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(note.text);
+  const due = note.dueAt ? new Date(note.dueAt) : null;
+  const when = due
+    ? sameDay(due, now)
+      ? `${fmtTime(due)} · ${relative(due, now)}`
+      : `${due.toLocaleDateString('en-IN', { weekday: 'short' }).toLowerCase()} · ${fmtTime(due)}`
+    : 'no time';
+  const save = () => {
+    setEditing(false);
+    const v = text.trim();
+    if (v && v !== note.text) void api.updateNote(note.id, { text: v });
+    else setText(note.text);
+  };
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: -30, rotate: -6, scale: 0.9 }}
+      animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.2, rotate: 140, borderRadius: '50%', transition: { duration: 0.45, ease: 'easeIn' } }}
+      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+    >
+      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={() => setEditing(true)}>
+        <div className="tools">
+          <button title="done" aria-label="done" onClick={() => void api.done(note.id)}>
+            <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
+          </button>
+          <button title="tear up" aria-label="delete" onClick={() => void api.remove(note.id)}>
+            <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+          </button>
+        </div>
+        {editing ? (
+          <textarea
+            className="edit"
+            autoFocus
+            rows={2}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={save}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                save();
+              }
+              if (e.key === 'Escape') {
+                setText(note.text);
+                setEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <h3 className="hand">{note.text}</h3>
+        )}
+        <div className="t">
+          {note.state === 'due' && <span className="due-tag">on your desk ·</span>}
+          {when}
+          {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
+        </div>
+      </Paper>
+    </motion.div>
+  );
+}
+
+function Crumpled({ notes }: { notes: Note[] }) {
+  return (
+    <section>
+      <div className="sec">CRUMPLED</div>
+      {notes.length === 0 ? (
+        <div className="nothing">no paper balls yet.</div>
+      ) : (
+        <div className="bin">
+          {notes.slice(0, 60).map((n) => (
+            <motion.div className="bin-row" key={n.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
+              <div className="ball" />
+              <span className="hand">{n.text}</span>
+              <small>{new Date(n.doneAt!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>
+              <button onClick={() => void api.restore(n.id)}>un-crumple</button>
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

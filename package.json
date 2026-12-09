@@ -1,0 +1,100 @@
+{
+  "name": "stickies",
+  "version": "0.1.0",
+  "description": "Stickies - paper reminders that land on your desktop",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Gautam Patoliya",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "npm run build:electron && concurrently -k \"next dev renderer -p 41773\" \"wait-on http://127.0.0.1:41773 && cross-env ELECTRON_DEV=1 electron .\"",
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "typecheck": "tsc -p renderer/tsconfig.json --noEmit && tsc -p electron/tsconfig.json --noEmit",
+    "test": "tsc -p electron/tsconfig.json && node --test dist-electron/shared/*.test.js",
+    "build:renderer": "next build renderer",
+    "build:electron": "tsc -p electron/tsconfig.json && node -e \"require('fs').cpSync('electron/assets','dist-electron/electron/assets',{recursive:true})\"",
+    "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
+    "start": "electron .",
+    "dist": "npm run icons:generate && npm run build && electron-builder --publish never",
+    "dist:win": "npm run icons:generate && npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run icons:generate && npm run build && electron-builder --mac --publish never",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "chrono-node": "^2.8.0",
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/dm-sans": "^5.3.0",
+    "@types/node": "^22.15.30",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.6",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^35.5.1",
+    "electron-builder": "^26.0.12",
+    "motion": "^12.23.0",
+    "next": "15.5.22",
+    "png-to-ico": "^3.0.2",
+    "png2icons": "^2.0.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sharp": "^0.35.5",
+    "typescript": "^5.8.3",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.bcreative.stickies",
+    "productName": "Stickies",
+    "directories": { "output": "release", "buildResources": "build" },
+    "icon": "build/icon.png",
+    "files": [
+      "dist-electron/**/*",
+      "renderer/out/**/*",
+      "package.json",
+      "CHANGELOG.md",
+      "build/icon.png",
+      "!**/node_modules/next/**/*",
+      "!**/node_modules/@next/**/*",
+      "!**/node_modules/sharp/**/*",
+      "!**/node_modules/@img/**/*",
+      "!**/node_modules/react/**/*",
+      "!**/node_modules/react-dom/**/*",
+      "!**/node_modules/motion/**/*",
+      "!**/node_modules/framer-motion/**/*"
+    ],
+    "publish": [{ "provider": "github", "owner": "GautamPatoliya", "repo": "stickies-desktop" }],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "executableName": "Stickies"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Stickies",
+      "uninstallDisplayName": "Stickies",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    },
+    "mac": {
+      "icon": "build/icon.icns",
+      "target": ["dmg", "zip"],
+      "category": "public.app-category.productivity",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "identity": null,
+      "gatekeeperAssess": false,
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "Stickies ${version}",
+      "iconSize": 120,
+      "contents": [{ "x": 130, "y": 150 }, { "x": 410, "y": 150, "type": "link", "path": "/Applications" }]
+    }
+  }
+}

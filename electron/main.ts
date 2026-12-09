@@ -1,0 +1,286 @@
+import path from 'node:path';
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, dialog } from 'electron';
+import { DataRoot } from '../shared/store';
+import { completeNote, createNote, restoreNote, snoozeNote, snoozeUntil } from '../shared/notes';
+import { describeWhen } from '../shared/parse';
+import type { Note, NoteDraft, Settings } from '../shared/types';
+import { AppState } from './state';
+import { startScheduler } from './scheduler';
+import { readDaybookProfile } from './daybook';
+import { checkForUpdates, getUpdateState, installUpdate, setupUpdater } from './updater';
+import { hasRendererExport, rendererOutDir, startStaticServer, UI_PORT } from './static-server';
+
+const isDev = process.env.ELECTRON_DEV === '1';
+const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
+const FEEDBACK_MAIL = 'mailto:?subject=' + encodeURIComponent('Stickies feedback');
+
+let state: AppState;
+let baseUrl = `http://127.0.0.1:${UI_PORT}`;
+let wall: BrowserWindow | null = null;
+let overlay: BrowserWindow | null = null;
+let capture: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let quitting = false;
+let shortcutOk = false;
+
+const preload = path.join(__dirname, 'preload.js');
+const asset = (f: string) => path.join(__dirname, 'assets', f);
+const route = (r: string) => `${baseUrl}${r}`;
+
+// test runs can point at a throwaway data folder: STICKIES_USER_DATA=/tmp/x electron .
+if (process.env.STICKIES_USER_DATA) app.setPath('userData', process.env.STICKIES_USER_DATA);
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => openWall());
+}
+
+/* ---------------- windows ---------------- */
+
+function openWall(r?: string) {
+  const target = r ?? (state.settings.onboarded ? '/' : '/onboarding/');
+  if (wall && !wall.isDestroyed()) {
+    if (r) void wall.loadURL(route(r));
+    wall.show();
+    wall.focus();
+    return;
+  }
+  wall = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 980,
+    minHeight: 680,
+    show: false,
+    title: 'Stickies',
+    backgroundColor: '#f4efe6',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    autoHideMenuBar: true,
+    icon: asset('app-icon.png'),
+    webPreferences: { preload, contextIsolation: true },
+  });
+  void wall.loadURL(route(target));
+  wall.once('ready-to-show', () => wall?.show());
+  wall.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault();
+      wall?.hide();
+    }
+  });
+}
+
+/** One transparent click-through layer over the main screen; notes live on it. */
+function createOverlay() {
+  const { workArea } = screen.getPrimaryDisplay();
+  overlay = new BrowserWindow({
+    ...workArea,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    movable: false,
+    hasShadow: false,
+    skipTaskbar: true,
+    focusable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    show: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false },
+  });
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlay.setIgnoreMouseEvents(true, { forward: true });
+  void overlay.loadURL(route('/overlay/'));
+  screen.on('display-metrics-changed', () => overlay?.setBounds(screen.getPrimaryDisplay().workArea));
+}
+
+function syncOverlay() {
+  if (!overlay || overlay.isDestroyed()) return;
+  const paused = !!state.settings.pausedUntil && new Date(state.settings.pausedUntil) > new Date();
+  const hasDue = !paused && state.notes.some((n) => n.state === 'due');
+  if (hasDue && !overlay.isVisible()) overlay.showInactive();
+}
+
+function createCapture() {
+  capture = new BrowserWindow({
+    width: 420,
+    height: 360,
+    show: false,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    hasShadow: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    fullscreenable: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false },
+  });
+  capture.setAlwaysOnTop(true, 'pop-up-menu');
+  capture.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  void capture.loadURL(route('/capture/'));
+  capture.on('blur', () => capture?.webContents.send('capture:dismiss'));
+}
+
+/** A blank note slides up right where you are. */
+function openCapture() {
+  if (!capture || capture.isDestroyed()) createCapture();
+  const c = capture!;
+  const p = screen.getCursorScreenPoint();
+  const { workArea: a } = screen.getDisplayNearestPoint(p);
+  const [w, h] = c.getSize();
+  const x = Math.min(Math.max(p.x - w / 2, a.x + 8), a.x + a.width - w - 8);
+  const y = Math.min(Math.max(p.y - 60, a.y + 8), a.y + a.height - h - 8);
+  c.setPosition(Math.round(x), Math.round(y));
+  c.show();
+  c.focus();
+  c.webContents.send('capture:open', { paper: state.settings.defaultPaper });
+}
+
+/* ---------------- tray ---------------- */
+
+function trayImage() {
+  if (process.platform === 'darwin') {
+    const img = nativeImage.createFromPath(asset('trayTemplate.png'));
+    img.setTemplateImage(true);
+    return img;
+  }
+  return nativeImage.createFromPath(asset('tray-32.png')).resize({ width: 16, height: 16 });
+}
+
+function nextNote(): Note | undefined {
+  return state.notes
+    .filter((n) => n.state === 'waiting' && n.dueAt)
+    .sort((a, b) => +new Date(a.dueAt!) - +new Date(b.dueAt!))[0];
+}
+
+function refreshTray() {
+  if (!tray) return;
+  const nx = nextNote();
+  const paused = !!state.settings.pausedUntil && new Date(state.settings.pausedUntil) > new Date();
+  const label = nx ? `next · ${nx.text} · ${describeWhen(new Date(nx.dueAt!), { kind: 'none' })}` : 'nothing coming up';
+  tray.setToolTip(`Stickies, ${label}`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label, enabled: false },
+      { type: 'separator' },
+      { label: 'New note', accelerator: shortcutOk ? CAPTURE_SHORTCUT : undefined, click: openCapture },
+      { label: 'Open Stickies', click: () => openWall() },
+      { type: 'separator' },
+      paused
+        ? { label: 'Resume notes', click: () => state.setSettings({ pausedUntil: null }) }
+        : {
+            label: 'Pause notes for 1 hour (presenting)',
+            click: () => state.setSettings({ pausedUntil: new Date(Date.now() + 3600_000).toISOString() }),
+          },
+      { type: 'separator' },
+      { label: 'Check for updates', click: () => openWall('/settings/') },
+      { label: 'Send feedback', click: () => void shell.openExternal(FEEDBACK_MAIL) },
+      { type: 'separator' },
+      { label: 'Quit Stickies', click: () => { quitting = true; app.quit(); } },
+    ]),
+  );
+}
+
+/* ---------------- ipc ---------------- */
+
+function registerIpc() {
+  ipcMain.handle('notes:list', () => state.notes);
+  ipcMain.handle('notes:create', (_e, d: NoteDraft) => {
+    const note = createNote(d, state.settings);
+    state.setNotes((l) => [...l, note]);
+    return note;
+  });
+  ipcMain.handle('notes:update', (_e, p: { id: string; patch: Partial<Note> }) =>
+    state.updateNote(p.id, (n) => ({ ...n, ...p.patch })),
+  );
+  ipcMain.handle('notes:done', (_e, id: string) => state.updateNote(id, (n) => completeNote(n, state.settings)));
+  ipcMain.handle('notes:snooze', (_e, p: { id: string; minutes?: number; at?: string }) =>
+    state.updateNote(p.id, (n) => (p.at ? snoozeUntil(n, new Date(p.at)) : snoozeNote(n, p.minutes ?? 15))),
+  );
+  ipcMain.handle('notes:restore', (_e, id: string) => state.updateNote(id, (n) => restoreNote(n)));
+  ipcMain.handle('notes:delete', (_e, id: string) => state.setNotes((l) => l.filter((n) => n.id !== id)));
+
+  ipcMain.handle('settings:get', () => state.settings);
+  ipcMain.handle('settings:set', (_e, patch: Partial<Settings>) => {
+    state.setSettings(patch);
+    if ('launchAtLogin' in patch) applyLoginItem();
+    return state.settings;
+  });
+
+  ipcMain.handle('daybook:profile', () => readDaybookProfile());
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), shortcutOk, platform: process.platform }));
+  ipcMain.handle('app:openWall', (_e, r?: string) => openWall(r));
+  ipcMain.handle('app:feedback', () => shell.openExternal(FEEDBACK_MAIL));
+
+  ipcMain.handle('overlay:hover', (_e, over: boolean) => overlay?.setIgnoreMouseEvents(!over, { forward: true }));
+  ipcMain.handle('overlay:idle', () => {
+    overlay?.setIgnoreMouseEvents(true, { forward: true });
+    overlay?.hide();
+  });
+  ipcMain.handle('capture:open', () => openCapture());
+  ipcMain.handle('capture:hide', () => capture?.hide());
+
+  ipcMain.handle('updates:state', () => getUpdateState());
+  ipcMain.handle('updates:check', () => checkForUpdates().then(getUpdateState));
+  ipcMain.handle('updates:install', () => installUpdate());
+}
+
+function applyLoginItem() {
+  // only the installed app registers itself; never a dev or test run
+  if (!app.isPackaged) return;
+  app.setLoginItemSettings({ openAtLogin: state.settings.launchAtLogin, openAsHidden: true, args: ['--hidden'] });
+}
+
+function openedHidden() {
+  return process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin;
+}
+
+/* ---------------- boot ---------------- */
+
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
+  if (process.platform === 'darwin') app.dock?.setIcon(asset('app-icon.png'));
+  state = new AppState(new DataRoot(app.getPath('userData')));
+
+  if (!isDev) {
+    const out = rendererOutDir();
+    if (!hasRendererExport(out)) {
+      dialog.showErrorBox('Stickies UI is missing', `No UI found at:\n${out}\n\nRun npm run build first.`);
+      app.quit();
+      return;
+    }
+    const server = await startStaticServer(out);
+    baseUrl = `http://127.0.0.1:${server.port}`;
+  }
+
+  registerIpc();
+  createOverlay();
+  createCapture();
+  tray = new Tray(trayImage());
+  if (process.platform !== 'darwin') tray.on('click', () => openWall());
+
+  shortcutOk = globalShortcut.register(CAPTURE_SHORTCUT, openCapture);
+  if (!shortcutOk) console.warn(`Could not register ${CAPTURE_SHORTCUT}; another app uses it.`);
+
+  state.onChange(() => {
+    syncOverlay();
+    refreshTray();
+  });
+  startScheduler(state);
+  syncOverlay();
+  refreshTray();
+  setInterval(refreshTray, 60_000);
+  applyLoginItem();
+  setupUpdater();
+
+  if (!state.settings.onboarded || !openedHidden()) openWall();
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());
+// Lives in the tray: closing windows never quits.
+app.on('window-all-closed', () => undefined);
+app.on('activate', () => openWall());

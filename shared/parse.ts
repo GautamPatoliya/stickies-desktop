@@ -1,0 +1,158 @@
+import * as chrono from 'chrono-node';
+import type { NoteColor, Repeat } from './types';
+
+export interface Parsed {
+  title: string;
+  dueAt: Date | null;
+  repeat: Repeat;
+  color: NoteColor;
+  /** Short human summary, e.g. "Sun, 7:00 pm · weekly". */
+  summary: string;
+}
+
+const DAYS: Record<string, number> = {
+  sun: 0, sunday: 0, sundays: 0, mon: 1, monday: 1, mondays: 1, tue: 2, tues: 2, tuesday: 2, tuesdays: 2,
+  wed: 3, wednesday: 3, wednesdays: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, thursdays: 4,
+  fri: 5, friday: 5, fridays: 5, sat: 6, saturday: 6, saturdays: 6,
+};
+const DAY_RE = '(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day)?s?';
+
+const COLOR_WORDS: [NoteColor, RegExp][] = [
+  ['peach', /\b(mom|mum|dad|papa|mummy|call|text|whatsapp|birthday|bday|wife|husband|friend|riya|bro|sis)\b/i],
+  ['mint', /\b(water|stretch|walk|gym|meds?|medicine|pill|eye|eyes|posture|breathe|workout|yoga)\b/i],
+  ['sky', /\b(sleep|wind down|bed|screens?|relax|night)\b/i],
+  ['pink', /\b(meeting|stand-?up|standup|review|submit|deploy|email|report|client|call with|sync|demo|deadline|pr)\b/i],
+  ['lilac', /\b(gym bag|pick up|parcel|grocer(y|ies)|buy|shop|order)\b/i],
+  ['butter', /\b(pay|bill|rent|emi|recharge|renew|bank)\b/i],
+];
+
+export function guessColor(text: string): NoteColor {
+  for (const [c, re] of COLOR_WORDS) if (re.test(text)) return c;
+  return 'butter';
+}
+
+function cleanTitle(s: string): string {
+  return s
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '')
+    .replace(/\s+\b(at|on|by|in|every|from|for|around)$/i, '')
+    .replace(/^(remind me to|remind me|remember to|don't forget to|dont forget to)\s+/i, '')
+    .trim();
+}
+
+function extractRepeat(text: string): { repeat: Repeat; rest: string } {
+  let m = text.match(/\bevery\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/i);
+  if (m) {
+    const n = parseFloat(m[1]);
+    const minutes = Math.max(5, Math.round(/^h/i.test(m[2]) ? n * 60 : n));
+    return { repeat: { kind: 'interval', minutes }, rest: text.replace(m[0], ' ') };
+  }
+  m = text.match(/\bevery\s+(hour|half an hour|half hour)\b/i);
+  if (m) return { repeat: { kind: 'interval', minutes: /half/i.test(m[1]) ? 30 : 60 }, rest: text.replace(m[0], ' ') };
+  m = text.match(/\b(every\s+day|everyday|daily|each day)\b/i);
+  if (m) return { repeat: { kind: 'daily' }, rest: text.replace(m[0], ' ') };
+  m = text.match(/\b(every\s+weekday|weekdays|on weekdays|every\s+working day|workdays)\b/i);
+  if (m) return { repeat: { kind: 'workdays' }, rest: text.replace(m[0], ' ') };
+  const multi = new RegExp(`\\bevery\\s+${DAY_RE}(?:\\s*(?:,|and|&)\\s*${DAY_RE})*`, 'i');
+  m = text.match(multi);
+  const plural = text.match(new RegExp(`\\b(sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays)\\b`, 'i'));
+  const hit = m ?? plural;
+  if (hit) {
+    const days = [...hit[0].toLowerCase().matchAll(new RegExp(DAY_RE, 'gi'))]
+      .map((x) => DAYS[x[0].toLowerCase()] ?? DAYS[x[1].toLowerCase()])
+      .filter((d) => d !== undefined);
+    return { repeat: { kind: 'weekly', days: [...new Set(days)] }, rest: text.replace(hit[0], ' ') };
+  }
+  return { repeat: { kind: 'none' }, rest: text };
+}
+
+function nextAt(from: Date, hours: number, minutes: number, days?: number[]): Date {
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(from);
+    d.setDate(from.getDate() + i);
+    d.setHours(hours, minutes, 0, 0);
+    if (d > from && (!days || days.includes(d.getDay()))) return d;
+  }
+  return from;
+}
+
+const fmtTime = (d: Date) =>
+  d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
+
+export function describeWhen(due: Date | null, repeat: Repeat, now = new Date()): string {
+  const parts: string[] = [];
+  if (due) {
+    const same = due.toDateString() === now.toDateString();
+    const tmr = new Date(now);
+    tmr.setDate(now.getDate() + 1);
+    const day = same
+      ? 'today'
+      : due.toDateString() === tmr.toDateString()
+        ? 'tomorrow'
+        : due.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }).toLowerCase();
+    parts.push(`${day}, ${fmtTime(due)}`);
+  }
+  if (repeat.kind === 'interval') {
+    parts.push(repeat.minutes % 60 === 0 ? `every ${repeat.minutes / 60}h` : `every ${repeat.minutes} min`);
+  } else if (repeat.kind === 'daily') parts.push('daily');
+  else if (repeat.kind === 'workdays') parts.push('work days');
+  else if (repeat.kind === 'weekly') {
+    const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    parts.push(`weekly · ${repeat.days.map((d) => names[d]).join(', ')}`);
+  }
+  return parts.join(' · ') || 'no time yet';
+}
+
+/** Offline plain-language parsing: "call mom sun 7pm", "water every 2h", "pay bill fri", "in 20". */
+export function parseInput(input: string, now = new Date()): Parsed {
+  const raw = input.trim();
+  const { repeat, rest } = extractRepeat(raw);
+  let text = rest;
+  let dueAt: Date | null = null;
+
+  const bareIn = text.match(/\bin\s+(\d+)\s*$/i);
+  if (bareIn) {
+    dueAt = new Date(now.getTime() + parseInt(bareIn[1], 10) * 60_000);
+    text = text.replace(bareIn[0], ' ');
+  } else {
+    const shortcut = text.match(/\b(after lunch|tonight|this evening|tmrw|tmr|tomorrow morning)\b/i);
+    if (shortcut) {
+      const k = shortcut[1].toLowerCase();
+      const base = new Date(now);
+      if (k === 'after lunch') dueAt = nextAt(base, 14, 0);
+      else if (k === 'tonight' || k === 'this evening') dueAt = nextAt(base, 20, 0);
+      else {
+        base.setDate(base.getDate() + 1);
+        base.setHours(9, 0, 0, 0);
+        dueAt = base;
+      }
+      text = text.replace(shortcut[0], ' ');
+      if (k === 'tmrw' || k === 'tmr') {
+        dueAt = null;
+        text = text.replace(/\s+/g, ' ') + ' tomorrow';
+      }
+    }
+    if (!dueAt) {
+      const results = chrono.parse(text, now, { forwardDate: true });
+      const r = results[0];
+      if (r) {
+        dueAt = r.start.date();
+        const hasTime = r.start.isCertain('hour');
+        if (!hasTime) dueAt.setHours(9, 0, 0, 0);
+        if (dueAt <= now && !hasTime) dueAt.setDate(dueAt.getDate() + 1);
+        text = text.slice(0, r.index) + ' ' + text.slice(r.index + r.text.length);
+      }
+    }
+  }
+
+  if (repeat.kind === 'interval' && !dueAt) dueAt = new Date(now.getTime() + repeat.minutes * 60_000);
+  if ((repeat.kind === 'daily' || repeat.kind === 'workdays') && !dueAt) dueAt = nextAt(now, 9, 0);
+  if (repeat.kind === 'weekly') {
+    const h = dueAt ? dueAt.getHours() : 9;
+    const m = dueAt ? dueAt.getMinutes() : 0;
+    dueAt = nextAt(now, h, m, repeat.days);
+  }
+
+  const title = cleanTitle(text) || cleanTitle(raw) || raw;
+  return { title, dueAt, repeat, color: guessColor(raw), summary: describeWhen(dueAt, repeat, now) };
+}

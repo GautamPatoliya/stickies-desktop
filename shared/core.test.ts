@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseInput } from './parse';
+import { nextOccurrence, catchUp, streak, isQuietTime } from './recur';
+import { completeNote, createNote } from './notes';
+import { DEFAULT_SETTINGS, type Settings } from './types';
+import { firstDue, STARTERS } from './starters';
+import { isWorkTime } from './recur';
+
+// Tuesday 8 Dec 2026, 4:18 pm local
+const NOW = new Date(2026, 11, 8, 16, 18);
+const S: Settings = { ...DEFAULT_SETTINGS };
+
+test('parses time today', () => {
+  const p = parseInput('call mom at 7pm', NOW);
+  assert.equal(p.title, 'call mom');
+  assert.equal(p.dueAt?.getHours(), 19);
+  assert.equal(p.dueAt?.getDate(), 8);
+  assert.equal(p.color, 'peach');
+});
+
+test('parses weekly repeat with time', () => {
+  const p = parseInput('call mom every sunday 7pm', NOW);
+  assert.deepEqual(p.repeat, { kind: 'weekly', days: [0] });
+  assert.equal(p.dueAt?.getDay(), 0);
+  assert.equal(p.dueAt?.getHours(), 19);
+  assert.equal(p.title, 'call mom');
+});
+
+test('parses interval habit', () => {
+  const p = parseInput('drink water every 2h', NOW);
+  assert.deepEqual(p.repeat, { kind: 'interval', minutes: 120 });
+  assert.equal(p.title, 'drink water');
+  assert.equal(p.color, 'mint');
+});
+
+test('parses weekday name without time as 9 am', () => {
+  const p = parseInput('pay electricity bill fri', NOW);
+  assert.equal(p.dueAt?.getDay(), 5);
+  assert.equal(p.dueAt?.getHours(), 9);
+  assert.equal(p.title, 'pay electricity bill');
+});
+
+test('parses bare "in 20" as minutes', () => {
+  const p = parseInput('check oven in 20', NOW);
+  assert.equal(p.dueAt?.getTime(), NOW.getTime() + 20 * 60_000);
+  assert.equal(p.title, 'check oven');
+});
+
+test('strips "remind me to"', () => {
+  assert.equal(parseInput('remind me to submit the review at 4:30pm', NOW).title, 'submit the review');
+});
+
+test('work-only interval waits for the next work block', () => {
+  const late = new Date(2026, 11, 8, 18, 30); // 6:30 pm, work ends 7 pm
+  const next = nextOccurrence({ kind: 'interval', minutes: 120 }, late, late, S, true)!;
+  assert.equal(next.getDate(), 9);
+  assert.ok(next.getHours() >= 10 && next.getHours() < 12);
+});
+
+test('workdays skip the weekend', () => {
+  const fri = new Date(2026, 11, 11, 10, 30);
+  const next = nextOccurrence({ kind: 'workdays' }, fri, fri, S, false)!;
+  assert.equal(next.getDay(), 1);
+  assert.equal(next.getHours(), 10);
+});
+
+test('missed repeating note skips ahead instead of flooding', () => {
+  const n = createNote({ text: 'stretch', dueAt: new Date(2026, 11, 8, 11, 0).toISOString(), repeat: { kind: 'interval', minutes: 90 } }, S, NOW);
+  const due = catchUp(n, NOW, S)!;
+  assert.ok(due > NOW);
+});
+
+test('done on a repeating note rolls forward and counts streak', () => {
+  const n = createNote({ text: 'water', dueAt: NOW.toISOString(), repeat: { kind: 'interval', minutes: 120 } }, S, NOW);
+  const d = completeNote(n, S, NOW);
+  assert.equal(d.state, 'waiting');
+  assert.ok(new Date(d.dueAt!) > NOW);
+  assert.equal(streak(d.doneDays, NOW), 1);
+});
+
+test('one-off done gets crumpled', () => {
+  const n = createNote({ text: 'parcel', dueAt: NOW.toISOString(), repeat: { kind: 'none' } }, S, NOW);
+  assert.equal(completeNote(n, S, NOW).state, 'done');
+});
+
+test('quiet hours wrap past midnight', () => {
+  assert.equal(isQuietTime(new Date(2026, 11, 8, 23, 0), S), true);
+  assert.equal(isQuietTime(new Date(2026, 11, 8, 7, 59), S), true);
+  assert.equal(isQuietTime(new Date(2026, 11, 8, 12, 0), S), false);
+});
+
+test('starter habits land inside work hours and work days', () => {
+  const night = new Date(2026, 11, 12, 3, 40); // Saturday 3:40 am
+  for (const st of STARTERS.filter((x) => x.workOnly)) assert.ok(isWorkTime(firstDue(st, S, night), S), st.id);
+  const standup = firstDue(STARTERS.find((x) => x.id === 'standup')!, S, night);
+  assert.equal(standup.getDay(), 1);
+  assert.equal(standup.getHours() * 60 + standup.getMinutes(), 10 * 60 + 25);
+});
