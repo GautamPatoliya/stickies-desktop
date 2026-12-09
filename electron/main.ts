@@ -80,6 +80,17 @@ function openWall(r?: string) {
   });
 }
 
+/**
+ * Electron 35.5–37.2 on Windows paints a phantom native title bar on transparent
+ * frameless windows when they blur (https://github.com/electron/electron/issues/47946).
+ * Re-asserting maximizable:false on blur clears it; keep those flags off at create too.
+ */
+function killPhantomTitleBar(win: BrowserWindow) {
+  if (process.platform !== 'win32' || win.isDestroyed()) return;
+  win.setMaximizable(false);
+  win.setMinimizable(false);
+}
+
 /** One transparent click-through layer over the main screen; notes live on it. */
 function createOverlay() {
   const { workArea } = screen.getPrimaryDisplay();
@@ -89,12 +100,15 @@ function createOverlay() {
     frame: false,
     resizable: false,
     movable: false,
+    maximizable: false,
+    minimizable: false,
     hasShadow: false,
     skipTaskbar: true,
     focusable: false,
     fullscreenable: false,
     alwaysOnTop: true,
     show: false,
+    title: '',
     backgroundColor: '#00000000',
     // notes arrive with no click first, so their (optional) sounds must not wait for a gesture
     webPreferences: { preload, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
@@ -102,6 +116,8 @@ function createOverlay() {
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlay.setIgnoreMouseEvents(true, { forward: true });
+  overlay.on('blur', () => killPhantomTitleBar(overlay!));
+  overlay.on('show', () => killPhantomTitleBar(overlay!));
   void overlay.loadURL(route('/overlay/'));
   screen.on('display-metrics-changed', () => overlay?.setBounds(screen.getPrimaryDisplay().workArea));
 }
@@ -122,7 +138,12 @@ function syncOverlay() {
   if (!overlay || overlay.isDestroyed()) return;
   // the overlay itself decides how to show held notes (hidden while presenting, edge tab in quiet / focus)
   const hasDue = state.notes.some((n) => n.state === 'due');
-  if (hasDue && !overlay.isVisible()) overlay.showInactive();
+  if (hasDue) {
+    if (!overlay.isVisible()) overlay.showInactive();
+    killPhantomTitleBar(overlay);
+  } else if (overlay.isVisible()) {
+    overlay.hide();
+  }
 }
 
 function createCapture() {
@@ -133,17 +154,24 @@ function createCapture() {
     transparent: true,
     frame: false,
     resizable: false,
+    maximizable: false,
+    minimizable: false,
     hasShadow: false,
     skipTaskbar: true,
     alwaysOnTop: true,
     fullscreenable: false,
+    title: '',
     backgroundColor: '#00000000',
     webPreferences: { preload, contextIsolation: true, backgroundThrottling: false },
   });
   capture.setAlwaysOnTop(true, 'pop-up-menu');
   capture.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   void capture.loadURL(route('/capture/'));
-  capture.on('blur', () => capture?.webContents.send('capture:dismiss'));
+  capture.on('blur', () => {
+    killPhantomTitleBar(capture!);
+    capture?.webContents.send('capture:dismiss');
+  });
+  capture.on('show', () => killPhantomTitleBar(capture!));
 }
 
 /** A blank note slides up right where you are. */
@@ -235,12 +263,16 @@ function registerIpc() {
   ipcMain.handle('overlay:hover', (_e, over: boolean) => {
     overlay?.setIgnoreMouseEvents(!over, { forward: true });
     // give keyboard back to whatever the user was in once the mouse leaves the notes
-    if (!over && overlay?.isFocusable()) overlay.setFocusable(false);
+    if (!over && overlay?.isFocusable()) {
+      overlay.setFocusable(false);
+      killPhantomTitleBar(overlay);
+    }
   });
   // only after a click on a note: lets D / S / 1-3 / Esc work without notes ever stealing focus on arrival
   ipcMain.handle('overlay:focus', () => {
     overlay?.setFocusable(true);
     overlay?.focus();
+    if (overlay) killPhantomTitleBar(overlay);
   });
   ipcMain.handle('overlay:idle', () => {
     overlay?.setIgnoreMouseEvents(true, { forward: true });
