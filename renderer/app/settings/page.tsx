@@ -222,7 +222,7 @@ export default function SettingsPage() {
   return (
     <Shell view="settings">
       <main className="wall settings-wall">
-        <GapDoodles scope="settings" max={4} />
+        {s.doodles && <GapDoodles scope="settings" max={4} />}
         <header>
           <div>
             <h1>settings</h1>
@@ -359,6 +359,16 @@ export default function SettingsPage() {
                     set({ sound: v });
                     if (v) play("arrive");
                   }}
+                />
+              </Row>
+              <Row
+                k="doodles on the wall"
+                sub="soft drawings pressed into empty spots, a new set each day."
+              >
+                <Toggle
+                  label="doodles on the wall"
+                  on={s.doodles}
+                  onChange={(v) => set({ doodles: v })}
                 />
               </Row>
               <Row

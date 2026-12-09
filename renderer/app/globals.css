@@ -770,3 +770,5 @@ main.wall { position: relative; isolation: isolate; }
 .settings .scol:nth-child(2) .card::before { transform: rotate(2.5deg); left: 30%; }
 .settings .scol .card:nth-child(2)::before { left: 72%; transform: rotate(4deg); }
 .settings .scol:nth-child(2) .card:nth-child(2)::before { left: 22%; transform: rotate(-4deg); }
+.gap-doodles { animation: gd-layer-in 0.4s ease both; }
+@keyframes gd-layer-in { from { opacity: 0; } }

@@ -199,3 +199,10 @@ test('a note gets a sticker from its words, or the one picked, or none', async (
   assert.equal(stickerOf({ text: 'drink water', sticker: 'candle' }), 'candle');
   assert.equal(stickerOf({ text: 'drink water', sticker: null }), 'water');
 });
+
+test('doodles are on by default and survive old settings files', async () => {
+  const { normalizeSettings } = await import('./store');
+  assert.equal(normalizeSettings(null).doodles, true);
+  assert.equal(normalizeSettings({ name: 'a' }).doodles, true);
+  assert.equal(normalizeSettings({ doodles: false }).doodles, false);
+});

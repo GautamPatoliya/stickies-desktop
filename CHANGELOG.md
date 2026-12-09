@@ -2,6 +2,7 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Settings → notes → "doodles on the wall": turn the pressed doodles off everywhere (on by default).
 * Pressed doodles: a Gen Z set (smileys, peace sign, rainbow, disco ball, cassette, cherries, sneakers…) softly pressed into the wall's empty spots, header included, in mixed sizes. Each page gets its doodles the first time you open it each day, with a press-in as they come into view; after that they stay exactly where they are all day, show up instantly with no animation, and never move. If a note later lands on one, it just fades out. Drawings from Phosphor Icons (MIT).
 * Settings is part of the wall now: its cards are taped up and it gets its own pressed doodles.
 * The logo sticker is full size again, with less empty space above it.

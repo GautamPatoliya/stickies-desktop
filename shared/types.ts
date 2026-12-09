@@ -65,6 +65,8 @@ export interface Settings {
   quietEndMin: number;
   launchAtLogin: boolean;
   sound: boolean;
+  /** soft doodles pressed into the wall's empty spots */
+  doodles: boolean;
   arrive: 'top-right' | 'top-left';
   defaultPaper: Paper;
   onboarded: boolean;
@@ -83,6 +85,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietEndMin: 8 * 60,
   launchAtLogin: true,
   sound: false,
+  doodles: true,
   arrive: 'top-right',
   defaultPaper: 'sticky',
   onboarded: false,

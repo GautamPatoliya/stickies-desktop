@@ -54,6 +54,7 @@ export function normalizeSettings(raw: Partial<Settings> | null): Settings {
   const s = { ...DEFAULT_SETTINGS, ...(raw ?? {}) };
   if (!Array.isArray(s.workingDays)) s.workingDays = DEFAULT_SETTINGS.workingDays;
   if (!PAPERS.includes(s.defaultPaper)) s.defaultPaper = 'sticky';
+  if (typeof s.doodles !== 'boolean') s.doodles = true;
   return s;
 }
 
