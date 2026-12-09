@@ -23,6 +23,7 @@ export function createNote(draft: NoteDraft, s: Settings, now = new Date()): Not
     createdAt: now.toISOString(),
     doneAt: null,
     doneDays: [],
+    pin: null,
   };
 }
 
@@ -32,9 +33,9 @@ export function completeNote(n: Note, s: Settings, now = new Date()): Note {
   if (n.repeat.kind !== 'none') {
     const anchor = n.dueAt ? new Date(n.dueAt) : now;
     const next = nextOccurrence(n.repeat, anchor, now, s, n.workOnly);
-    return { ...n, state: 'waiting', dueAt: next ? next.toISOString() : null, snoozeCount: 0, doneDays };
+    return { ...n, state: 'waiting', dueAt: next ? next.toISOString() : null, snoozeCount: 0, doneDays, pin: null };
   }
-  return { ...n, state: 'done', doneAt: now.toISOString(), doneDays };
+  return { ...n, state: 'done', doneAt: now.toISOString(), doneDays, pin: null };
 }
 
 export function snoozeNote(n: Note, minutes: number, now = new Date()): Note {
@@ -43,11 +44,12 @@ export function snoozeNote(n: Note, minutes: number, now = new Date()): Note {
     state: 'waiting',
     dueAt: new Date(now.getTime() + minutes * 60_000).toISOString(),
     snoozeCount: n.snoozeCount + 1,
+    pin: null,
   };
 }
 
 export function snoozeUntil(n: Note, at: Date): Note {
-  return { ...n, state: 'waiting', dueAt: at.toISOString(), snoozeCount: n.snoozeCount + 1 };
+  return { ...n, state: 'waiting', dueAt: at.toISOString(), snoozeCount: n.snoozeCount + 1, pin: null };
 }
 
 export function restoreNote(n: Note, now = new Date()): Note {

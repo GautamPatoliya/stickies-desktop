@@ -39,6 +39,8 @@ export interface Note {
   doneAt: string | null;
   /** Days (YYYY-MM-DD) this repeating note was completed, newest last, capped. */
   doneDays: string[];
+  /** Dragged somewhere on the desktop: stays there (px from the overlay's top-left) until done. */
+  pin: { x: number; y: number } | null;
 }
 
 export interface Settings {

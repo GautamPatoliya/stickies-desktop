@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
 import { api, fmtTime, useNotes, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
@@ -10,13 +10,16 @@ import type { Note } from '@shared/types';
 
 type Leave = 'done' | 'snooze';
 const MAX_VISIBLE = 3;
+const NOTE_W = 280;
 
 /** The transparent layer over the desktop. Only the notes catch the mouse. */
 export default function Overlay() {
   const notes = useNotes();
   const settings = useSettings();
   const [leaving, setLeaving] = useState<Record<string, Leave>>({});
+  const [active, setActive] = useState<string | null>(null);
   const over = useRef(false);
+  const dragging = useRef(false);
 
   useEffect(() => {
     document.documentElement.classList.add('clear');
@@ -27,40 +30,70 @@ export default function Overlay() {
     ? []
     : notes.filter((n) => n.state === 'due').sort((a, b) => +new Date(a.dueAt ?? 0) - +new Date(b.dueAt ?? 0));
   const visible = due.slice(0, MAX_VISIBLE);
+  const stacked = visible.filter((n) => !n.pin);
+  const pinned = visible.filter((n) => n.pin);
   const waited = due.filter((n) => n.dueAt && Date.now() - +new Date(n.dueAt) > 15 * 60_000).length;
-  const side = settings?.arrive === 'top-left' ? 'left' : 'right';
+  const side: 'left' | 'right' = settings?.arrive === 'top-left' ? 'left' : 'right';
 
   const hover = (v: boolean) => {
+    if (!v && dragging.current) return;
     if (over.current === v) return;
     over.current = v;
+    if (!v) setActive(null);
     void api.overlayHover(v);
   };
 
   const leave = (id: string, how: Leave, action: () => Promise<unknown>) => {
     setLeaving((l) => ({ ...l, [id]: how }));
+    setActive(null);
     hover(false);
     void action();
   };
 
+  // the note you clicked takes the keyboard: d done, s snooze, 1-4 pick a time, esc lets go
+  const activate = (id: string) => {
+    if (active !== id) void api.overlayFocus();
+    setActive(id);
+  };
+
+  const pinAt = (id: string, x: number, y: number) => {
+    const cx = Math.round(Math.min(Math.max(x, 8), window.innerWidth - NOTE_W - 8));
+    const cy = Math.round(Math.min(Math.max(y, 8), window.innerHeight - 140));
+    void api.pin(id, { x: cx, y: cy });
+  };
+
+  const common = {
+    side,
+    onLeave: leave,
+    onHover: hover,
+    onActivate: activate,
+    onRelease: () => setActive(null),
+    onDrag: (v: boolean) => {
+      dragging.current = v;
+    },
+    onPin: pinAt,
+  };
+
   return (
     <div className="overlay">
-      <div className={`stack ${side}`} onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}>
+      <div className={`stack ${side}`}>
         {waited > 1 && (
           <motion.div className="waited" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
             {waited} notes waited for you
           </motion.div>
         )}
-        <AnimatePresence
-          onExitComplete={() => {
-            if (!document.querySelector('.pop')) void api.overlayIdle();
-          }}
-        >
-          {visible.map((n, i) => (
-            <DeskNote key={n.id} note={n} index={i} side={side} leaving={leaving[n.id]} onLeave={leave} />
+        <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
+          {stacked.map((n, i) => (
+            <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} {...common} />
           ))}
         </AnimatePresence>
         {due.length > MAX_VISIBLE && <div className="more">+{due.length - MAX_VISIBLE} more on your wall</div>}
       </div>
+      <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
+        {pinned.map((n) => (
+          <DeskNote key={n.id} note={n} index={0} leaving={leaving[n.id]} active={active === n.id} {...common} />
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
@@ -70,18 +103,61 @@ function DeskNote({
   index,
   side,
   leaving,
+  active,
   onLeave,
+  onHover,
+  onActivate,
+  onRelease,
+  onDrag,
+  onPin,
 }: {
   note: Note;
   index: number;
   side: 'left' | 'right';
   leaving?: Leave;
+  active: boolean;
   onLeave: (id: string, how: Leave, action: () => Promise<unknown>) => void;
+  onHover: (v: boolean) => void;
+  onActivate: (id: string) => void;
+  onRelease: () => void;
+  onDrag: (v: boolean) => void;
+  onPin: (id: string, x: number, y: number) => void;
 }) {
   const [snoozing, setSnoozing] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  const base = useRef({ x: 0, y: 0 });
+  const still = useReducedMotion();
   const away = side === 'right' ? 1 : -1;
   const due = note.dueAt ? new Date(note.dueAt) : new Date();
   const days = streak(note.doneDays, new Date());
+  const presets = snoozePresets();
+  // a note left waiting moves now and then, like paper near an open window
+  const [breezy, setBreezy] = useState(false);
+  useEffect(() => {
+    const check = () => setBreezy(!!note.dueAt && Date.now() - +new Date(note.dueAt) > 5 * 60_000);
+    check();
+    const t = setInterval(check, 30_000);
+    return () => clearInterval(t);
+  }, [note.dueAt]);
+
+  const done = () => onLeave(note.id, 'done', () => api.done(note.id));
+  const snooze = (at: Date) => onLeave(note.id, 'snooze', () => api.snoozeUntil(note.id, at));
+
+  useEffect(() => {
+    if (!active) return;
+    const key = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (k === 'd') done();
+      else if (k === 's') setSnoozing((v) => !v);
+      else if (snoozing && /^[1-4]$/.test(k) && presets[+k - 1]) snooze(presets[+k - 1].at);
+      else if (k === 'escape') {
+        setSnoozing(false);
+        onRelease();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
 
   // done: scrunch into a ball, then toss up toward the tray; snooze: fold and slide off the edge
   const exit =
@@ -97,31 +173,65 @@ function DeskNote({
           transition: { duration: 0.85, times: [0, 0.35, 0.6, 1], ease: 'easeIn' as const },
         };
 
+  // where the note sits right now, ignoring transforms (tilt, drag offset)
+  const measure = () => {
+    const n = el.current;
+    const parent = n?.offsetParent as HTMLElement | null;
+    if (!n || !parent) return;
+    const r = parent.getBoundingClientRect();
+    base.current = { x: r.left + n.offsetLeft, y: r.top + n.offsetTop };
+  };
+  const dropped = (_e: unknown, info: PanInfo) => {
+    onDrag(false);
+    if (Math.hypot(info.offset.x, info.offset.y) < 6) return;
+    onPin(note.id, base.current.x + info.offset.x, base.current.y + info.offset.y);
+  };
+
   return (
     <motion.div
-      className="pop"
-      layout
-      initial={{ y: -180, x: 30 * away, rotate: -14 * away, opacity: 0 }}
+      ref={el}
+      className={`pop${note.pin ? ' pinned' : ''}${active ? ' active' : ''}`}
+      layout={!note.pin}
+      style={{ originY: 0, ...(note.pin ? { left: note.pin.x, top: note.pin.y } : {}) }}
+      initial={note.pin ? false : { y: -180, x: 30 * away, rotate: -14 * away, opacity: 0 }}
       animate={{ y: 0, x: 0, rotate: note.look.tilt, opacity: 1 }}
       exit={exit}
-      transition={{ type: 'spring', stiffness: 260, damping: 16, delay: index * 0.12 }}
-      style={{ originY: 0 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 16, delay: note.pin ? 0 : index * 0.12 }}
+      // peel: lifts a little under the finger, comes right off when dragged
+      whileHover={leaving ? undefined : { y: -2, transition: { duration: 0.2 } }}
+      whileDrag={{ scale: 1.04, rotate: note.look.tilt + 2 * away, cursor: 'grabbing' }}
+      drag={!leaving}
+      dragMomentum={false}
+      onDragStart={() => {
+        measure();
+        onDrag(true);
+      }}
+      onDragEnd={dropped}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onPointerDown={() => onActivate(note.id)}
     >
       {/* settle: one small swing on the tape after landing */}
       <motion.div
         initial={{ rotate: 0 }}
-        animate={{ rotate: [0, 3.5 * away, -2 * away, 1 * away, 0] }}
+        animate={{ rotate: note.pin || still ? 0 : [0, 3.5 * away, -2 * away, 1 * away, 0] }}
         transition={{ duration: 1.1, delay: 0.35 + index * 0.12, ease: 'easeOut' }}
         style={{ originY: 0 }}
       >
+        <motion.div
+          animate={breezy && !still && !active ? { rotate: [0, 1.6, -1.1, 0.5, 0] } : { rotate: 0 }}
+          transition={breezy && !still ? { duration: 2.4, repeat: Infinity, repeatDelay: 11, ease: 'easeInOut' } : { duration: 0.3 }}
+          style={{ originY: 0 }}
+        >
         <Paper paper={note.paper} color={note.color} look={note.look} tilt={false}>
           <div className="k">
             <span className="live" /> NOW · {fmtTime(due).toUpperCase()}
+            {active && <span className="keys">{snoozing ? '1–4 · esc' : 'd · s'}</span>}
           </div>
           <h3 className="hand">
             <motion.span
               className="write"
-              initial={{ clipPath: 'inset(0 100% 0 0)' }}
+              initial={note.pin ? false : { clipPath: 'inset(0 100% 0 0)' }}
               animate={{ clipPath: 'inset(0 0% 0 0)' }}
               transition={{ duration: 0.7, delay: 0.4 + index * 0.12, ease: 'easeOut' }}
             >
@@ -134,8 +244,8 @@ function DeskNote({
           <AnimatePresence mode="wait" initial={false}>
             {snoozing ? (
               <motion.div key="opts" className="opts" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                {snoozePresets().map((p) => (
-                  <button key={p.label} onClick={() => onLeave(note.id, 'snooze', () => api.snoozeUntil(note.id, p.at))}>
+                {presets.map((p) => (
+                  <button key={p.label} onClick={() => snooze(p.at)}>
                     {p.label}
                     <span>{fmtTime(p.at)}</span>
                   </button>
@@ -144,13 +254,14 @@ function DeskNote({
             ) : (
               <motion.div key="row" className="row" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <button onClick={() => setSnoozing(true)}>snooze</button>
-                <button className="p" onClick={() => onLeave(note.id, 'done', () => api.done(note.id))}>
+                <button className="p" onClick={done}>
                   done
                 </button>
               </motion.div>
             )}
           </AnimatePresence>
         </Paper>
+        </motion.div>
       </motion.div>
     </motion.div>
   );

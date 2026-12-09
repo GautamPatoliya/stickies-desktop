@@ -10,4 +10,7 @@
 * Five papers: sticky, notebook page, graph paper, kraft, index card.
 * Work habits (water, stretch, eye breaks) stay quiet outside your work hours.
 * Onboarding picks up your name and work hours from Daybook.
+* Drag a note anywhere on your screen and it stays there until you finish it.
+* Click a note to use the keyboard: D done, S snooze, 1–4 pick a time, Esc lets go.
+* Notes lift a little under your mouse, and one left waiting sways now and then.
 * Pause notes for an hour from the tray when you are presenting.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseInput } from './parse';
 import { nextOccurrence, catchUp, streak, isQuietTime } from './recur';
-import { completeNote, createNote } from './notes';
+import { completeNote, createNote, snoozeNote } from './notes';
 import { DEFAULT_SETTINGS, type Settings } from './types';
 import { firstDue, STARTERS } from './starters';
 import { isWorkTime } from './recur';
@@ -96,4 +96,11 @@ test('starter habits land inside work hours and work days', () => {
   const standup = firstDue(STARTERS.find((x) => x.id === 'standup')!, S, night);
   assert.equal(standup.getDay(), 1);
   assert.equal(standup.getHours() * 60 + standup.getMinutes(), 10 * 60 + 25);
+});
+
+test('a pinned note forgets its spot once done or snoozed', () => {
+  const s = { ...DEFAULT_SETTINGS };
+  const n = { ...createNote({ text: 'x', dueAt: new Date().toISOString(), repeat: { kind: 'none' } }, s), pin: { x: 40, y: 60 } };
+  assert.equal(completeNote(n, s).pin, null);
+  assert.equal(snoozeNote(n, 15).pin, null);
 });

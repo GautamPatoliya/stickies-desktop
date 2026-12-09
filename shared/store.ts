@@ -67,5 +67,6 @@ export function normalizeNote(n: Note): Note {
     snoozeCount: n.snoozeCount ?? 0,
     doneAt: n.doneAt ?? null,
     doneDays: Array.isArray(n.doneDays) ? n.doneDays : [],
+    pin: n.pin && typeof n.pin.x === 'number' && typeof n.pin.y === 'number' ? n.pin : null,
   };
 }

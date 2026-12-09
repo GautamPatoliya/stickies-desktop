@@ -213,9 +213,19 @@ function registerIpc() {
   ipcMain.handle('app:openWall', (_e, r?: string) => openWall(r));
   ipcMain.handle('app:feedback', () => shell.openExternal(FEEDBACK_MAIL));
 
-  ipcMain.handle('overlay:hover', (_e, over: boolean) => overlay?.setIgnoreMouseEvents(!over, { forward: true }));
+  ipcMain.handle('overlay:hover', (_e, over: boolean) => {
+    overlay?.setIgnoreMouseEvents(!over, { forward: true });
+    // give keyboard back to whatever the user was in once the mouse leaves the notes
+    if (!over && overlay?.isFocusable()) overlay.setFocusable(false);
+  });
+  // only after a click on a note: lets D / S / 1-3 / Esc work without notes ever stealing focus on arrival
+  ipcMain.handle('overlay:focus', () => {
+    overlay?.setFocusable(true);
+    overlay?.focus();
+  });
   ipcMain.handle('overlay:idle', () => {
     overlay?.setIgnoreMouseEvents(true, { forward: true });
+    overlay?.setFocusable(false);
     overlay?.hide();
   });
   ipcMain.handle('capture:open', () => openCapture());
