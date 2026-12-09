@@ -48,7 +48,7 @@ export default function Wall() {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
   const setView = (v: View) => {
-    if (v === 'settings') return;
+    if (v === 'settings' || v === 'updates') return;
     const h = VIEW_HASH[v];
     history.replaceState(null, '', h || window.location.pathname);
     setViewState(v);

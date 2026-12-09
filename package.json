@@ -1,6 +1,6 @@
 {
   "name": "stickies",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Stickies - paper reminders that land on your desktop",
   "private": true,
   "license": "UNLICENSED",
@@ -9,15 +9,16 @@
   "scripts": {
     "dev": "npm run build:electron && concurrently -k \"next dev renderer -p 41773\" \"wait-on http://127.0.0.1:41773 && node scripts/dev-electron.mjs\"",
     "icons:generate": "node scripts/generate-icons.mjs",
+    "release-notes": "node scripts/release-notes.mjs",
     "typecheck": "tsc -p renderer/tsconfig.json --noEmit && tsc -p electron/tsconfig.json --noEmit",
     "test": "tsc -p electron/tsconfig.json && node --test dist-electron/shared/*.test.js",
     "build:renderer": "next build renderer",
     "build:electron": "tsc -p electron/tsconfig.json && node -e \"require('fs').cpSync('electron/assets','dist-electron/electron/assets',{recursive:true})\"",
     "build": "npm run typecheck && npm run build:renderer && npm run build:electron",
     "start": "electron .",
-    "dist": "npm run icons:generate && npm run build && electron-builder --publish never",
-    "dist:win": "npm run icons:generate && npm run build && electron-builder --win --publish never",
-    "dist:mac": "npm run icons:generate && npm run build && electron-builder --mac --publish never",
+    "dist": "npm run icons:generate && npm run build && npm run release-notes && electron-builder --publish never",
+    "dist:win": "npm run icons:generate && npm run build && npm run release-notes && electron-builder --win --publish never",
+    "dist:mac": "npm run icons:generate && npm run build && npm run release-notes && electron-builder --mac --publish never",
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
@@ -66,6 +67,7 @@
       "!**/node_modules/framer-motion/**/*"
     ],
     "publish": [{ "provider": "github", "owner": "GautamPatoliya", "repo": "stickies-desktop" }],
+    "releaseInfo": { "releaseNotesFile": "build/release-notes.md" },
     "win": {
       "icon": "build/icon.png",
       "target": [{ "target": "nsis", "arch": ["x64"] }],

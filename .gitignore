@@ -7,3 +7,4 @@ renderer/.next-dev/
 renderer/out/
 *.tsbuildinfo
 .DS_Store
+build/release-notes.md

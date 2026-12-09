@@ -244,3 +244,53 @@ test('a repeating checklist starts fresh after it is done', async () => {
   assert.equal(completeNote(n, DEFAULT_SETTINGS).items?.[0].done, false);
   assert.equal(createNote({ text: 'x', dueAt: null, repeat: { kind: 'none' }, link: 'javascript:alert(1)' }, DEFAULT_SETTINGS).link, undefined);
 });
+
+/* ---------- release notes: CHANGELOG.md is what people read in the app and on GitHub ---------- */
+import fs from 'node:fs';
+import path from 'node:path';
+import { highlights, parseChangelog, parseReleaseBody, releaseHtmlToMarkdown, releaseItem } from './changelog';
+
+const ROOT = path.join(__dirname, '..', '..');
+
+test('the version being built has release notes, with highlights for the update card', () => {
+  const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const releases = parseChangelog(fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'));
+  assert.equal(releases[0]?.version, version, 'CHANGELOG.md must start with a section for package.json\'s version');
+  const r = releases[0];
+  assert.match(r.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(r.intro.length > 0, 'one intro line under the version heading');
+  const h = r.sections.find((s) => s.title === 'Highlights');
+  assert.ok(h && h.items.length >= 1 && h.items.length <= 3, 'one to three highlights');
+  for (const s of r.sections) for (const i of s.items) assert.ok(i.lead && i.text, `"${i.text || i.lead}" needs a **bold lead.** and a sentence`);
+  assert.equal(new Set(releases.map((x) => x.version)).size, releases.length, 'each version appears once');
+});
+
+test('release lines keep their bold lead', () => {
+  assert.deepEqual(releaseItem('* **Never steals focus.** Notes appear quietly.'), { lead: 'Never steals focus.', text: 'Notes appear quietly.' });
+  assert.deepEqual(releaseItem('- plain line'), { text: 'plain line' });
+});
+
+test('GitHub release HTML reads back to the same highlights', () => {
+  const html = '<h2>Stickies 1.1.0</h2><p>Faster.</p><h3>Highlights</h3><ul><li><strong>One.</strong> First &amp; best.</li><li><strong>Two.</strong> Second.</li></ul><h3>Fixes</h3><ul><li><strong>Three.</strong> Third.</li></ul>';
+  const body = parseReleaseBody(releaseHtmlToMarkdown(html));
+  assert.equal(body.intro, 'Faster.');
+  assert.deepEqual(highlights(body).map((i) => i.lead), ['One.', 'Two.']);
+  assert.equal(highlights(body)[0].text, 'First & best.');
+});
+
+import { FEEDBACK_TO, feedbackDraft, feedbackGmailUrl } from './feedback';
+
+test('feedback opens a filled Gmail compose', () => {
+  const ctx = { name: 'Asha', version: '1.0.0', os: 'macOS 15.2' };
+  const u = new URL(feedbackGmailUrl(ctx));
+  assert.equal(u.host, 'mail.google.com');
+  assert.equal(u.searchParams.get('view'), 'cm');
+  assert.equal(u.searchParams.get('to'), FEEDBACK_TO);
+  assert.equal(u.searchParams.get('su'), 'Stickies feedback from Asha (v1.0.0)');
+  const body = u.searchParams.get('body') ?? '';
+  assert.match(body, /^Hi Gautam,\n\nThis is Asha\./);
+  assert.match(body, /Stickies 1\.0\.0 on macOS 15\.2/);
+  const noName = feedbackDraft({ ...ctx, name: ' ' });
+  assert.equal(noName.subject, 'Stickies feedback (v1.0.0)');
+  assert.ok(!noName.body.includes('This is'));
+});

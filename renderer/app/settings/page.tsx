@@ -12,6 +12,8 @@ import {
   type UpdateInfo,
   type PickResult,
 } from "@/lib/api";
+import Link from "next/link";
+import { hasNew, useUpdates } from "@/lib/updates";
 import { Shell } from "@/components/Shell";
 import { GapDoodles } from "@/components/Doodles";
 import { PaperPicker } from "@/components/PaperPicker";
@@ -176,14 +178,10 @@ export default function SettingsPage() {
   const s = useSettings();
   const now = useNow(30_000);
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [upd, setUpd] = useState<UpdateInfo | null>(null);
+  const upd = useUpdates();
 
   useEffect(() => {
     void api.info().then(setInfo);
-    void api.updateState().then(setUpd);
-    return api.on("updates:state", (u) =>
-      setUpd((prev) => ({ ...prev, ...(u as UpdateInfo) })),
-    );
   }, []);
 
   if (!s)
@@ -427,27 +425,12 @@ export default function SettingsPage() {
                   onChange={(v) => set({ launchAtLogin: v })}
                 />
               </Row>
-              <Row k={`version ${info?.version ?? ""}`} sub={updateLabel(upd)}>
-                {upd?.status === "ready" || upd?.status === "available" ? (
-                  <button
-                    className="btn p"
-                    onClick={() => void api.installUpdate()}
-                  >
-                    {upd.status === "ready" && upd.canInstallInPlace
-                      ? "restart & install"
-                      : "download new version"}
-                  </button>
-                ) : (
-                  <button
-                    className="btn"
-                    disabled={upd?.status === "checking"}
-                    onClick={() => void api.checkUpdates().then(setUpd)}
-                  >
-                    check for updates
-                  </button>
-                )}
+              <Row k={`version ${upd?.current ?? info?.version ?? ""}`} sub={updateLabel(upd)}>
+                <Link href="/updates/" className={`btn${hasNew(upd) ? " p" : ""}`}>
+                  {hasNew(upd) ? `see ${upd?.next}` : "updates"}
+                </Link>
               </Row>
-              <Row k="something feels off?" sub="opens an email draft">
+              <Row k="something feels off?" sub="opens Gmail with the email written, just add your words">
                 <button className="btn" onClick={() => void api.feedback()}>
                   send feedback
                 </button>
@@ -517,19 +500,22 @@ function Backup() {
 
 function updateLabel(u: UpdateInfo | null) {
   if (!u) return "";
-  switch (u.status) {
+  switch (u.phase) {
     case "checking":
+    case "idle":
       return "checking…";
     case "none":
-      return "you’re up to date";
+      return "you’re on the newest version";
     case "downloading":
-      return `downloading ${u.version} · ${u.percent ?? 0}%`;
+      return `downloading ${u.next} · ${u.percent ?? 0}%`;
     case "available":
-      return `${u.version} is out`;
+      return `${u.next} is here`;
     case "ready":
-      return `${u.version} is ready`;
+      return `${u.next} is ready, restart to update`;
     case "error":
-      return "couldn’t check right now";
+      return "couldn’t check just now";
+    case "off":
+      return "development build, doesn’t check";
     default:
       return "";
   }

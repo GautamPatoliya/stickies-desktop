@@ -119,8 +119,34 @@ export interface DaybookProfile {
   workEndMin: number;
 }
 
-export type UpdateState =
-  | { status: 'idle' | 'checking' | 'none' }
-  | { status: 'available' | 'downloading'; version: string; percent?: number }
-  | { status: 'ready'; version: string }
-  | { status: 'error'; message: string };
+/**
+ * Where the updater is. `off` = a dev/test build that never checks.
+ * Mac builds are unsigned, so on a Mac a newer version is `available` (download + replace), never `ready`.
+ */
+export type UpdatePhase = 'off' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error';
+
+export interface UpdateState {
+  phase: UpdatePhase;
+  /** the version running now */
+  current: string;
+  /** the newer version, once one is known (kept through errors) */
+  next?: string;
+  /** download progress, 0–100 (Windows) */
+  percent?: number;
+  /** the new version's one-line summary and highlights, from its release notes */
+  intro?: string;
+  notes?: { lead?: string; text: string }[];
+  /** a plain-words reason the last check failed */
+  error?: string;
+  /** when the last check finished, ISO */
+  checkedAt?: string;
+  platform: string;
+  /** Windows: restart applies the update. Mac (unsigned): download and replace by hand. */
+  canInstallInPlace: boolean;
+  /** "later" was pressed for this version in this run: no popup until next start */
+  later: boolean;
+  /** Mac: where to get the new version, and the command that lets macOS open it */
+  mac?: { dmgUrl: string; releasesUrl: string; command: string };
+  /** Windows: the installer, if restarting fails */
+  setupUrl?: string;
+}

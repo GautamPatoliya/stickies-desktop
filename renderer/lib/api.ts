@@ -14,7 +14,7 @@ type Bridge = {
 export type PickResult = { ok: boolean; canceled?: boolean; reason?: string; notes?: number; total?: number; current?: number; exportedAt?: string };
 export type SaveResult = { ok: boolean; canceled?: boolean; path?: string; notes?: number; mock?: boolean };
 export type AppInfo = { version: string; shortcutOk: boolean; platform: string };
-export type UpdateInfo = UpdateState & { version?: string; canInstallInPlace?: boolean };
+export type UpdateInfo = UpdateState;
 
 declare global {
   interface Window {
@@ -78,8 +78,13 @@ function mockBridge(): Bridge {
     },
     'daybook:profile': () => ({ name: 'gautam', workingDays: [1, 2, 3, 4, 5, 6], workStartMin: 600, workEndMin: 1140 }),
     'app:info': () => ({ version: '0.1.0', shortcutOk: true, platform: 'browser' }),
-    'updates:state': () => ({ status: 'none', version: '0.1.0', canInstallInPlace: true }),
-    'updates:check': () => ({ status: 'none', version: '0.1.0', canInstallInPlace: true }),
+    // a plain browser never updates: it says so instead of pretending to be up to date
+    'updates:state': () => ({ phase: 'off', current: '0.1.0', platform: 'browser', canInstallInPlace: false, later: false }),
+    'updates:check': () => ({ phase: 'off', current: '0.1.0', platform: 'browser', canInstallInPlace: false, later: false }),
+    'updates:install': () => ({ ok: false, error: 'updates only run in the installed app.' }),
+    'updates:later': () => undefined,
+    'updates:quit': () => undefined,
+    'updates:changelog': async () => '',
     'app:openLink': (url: string) => {
       window.open(url, '_blank', 'noopener');
       return true;
@@ -153,7 +158,10 @@ export const api = {
   hideCapture: () => call('capture:hide'),
   updateState: () => call<UpdateInfo>('updates:state'),
   checkUpdates: () => call<UpdateInfo>('updates:check'),
-  installUpdate: () => call('updates:install'),
+  installUpdate: () => call<{ ok: boolean; error?: string }>('updates:install'),
+  updateLater: () => call('updates:later'),
+  quitForUpdate: () => call('updates:quit'),
+  changelog: () => call<string>('updates:changelog'),
   openLink: (url: string) => call<boolean>('app:openLink', url),
   noteImage: (png: Uint8Array, mode: 'copy' | 'save', name: string) => call<SaveResult>('note:image', { png, mode, name }),
   exportData: () => call<SaveResult>('data:export'),

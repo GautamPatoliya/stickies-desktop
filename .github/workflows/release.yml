@@ -65,6 +65,7 @@ jobs:
         run: |
           npm run icons:generate
           npm run build
+          npm run release-notes
           npx electron-builder ${{ matrix.builder_args }} --publish never
 
       - name: Upload release files
@@ -128,25 +129,15 @@ jobs:
             sleep 8
           fi
 
-          # Release body from CHANGELOG.md for this version (falls back to generate-notes)
-          notes_file="$(mktemp)"
-          {
-            echo "## Stickies ${version}"
-            echo
-            awk -v ver="$version" '
-              $0 ~ "^## " ver "([ -]|$)" { flag=1; next }
-              /^## / { flag=0 }
-              flag { print }
-            ' CHANGELOG.md
-          } > "$notes_file"
-          if ! grep -q '^\*' "$notes_file"; then
-            echo "CHANGELOG section for ${version} was empty - using generated notes"
-            rm -f "$notes_file"
-            notes_file=""
-          else
-            echo "Release notes from CHANGELOG.md:"
-            cat "$notes_file"
+          # Release text: this version's section of CHANGELOG.md, the same notes the app shows.
+          # (scripts/release-notes.mjs fails the release if the section is missing.)
+          if [ "$(node -p "require('./package.json').version")" != "$version" ]; then
+            echo "Tag ${tag} does not match package.json version"
+            exit 1
           fi
+          notes_file="$(mktemp)"
+          node scripts/release-notes.mjs --out "$notes_file"
+          cat "$notes_file"
 
           # Retry create for transient GitHub secondary rate limits
           for attempt in 1 2 3 4 5 6; do
@@ -157,11 +148,7 @@ jobs:
               --title "Stickies ${version}"
               --latest
             )
-            if [ -n "$notes_file" ]; then
-              create_args+=(--notes-file "$notes_file")
-            else
-              create_args+=(--generate-notes)
-            fi
+            create_args+=(--notes-file "$notes_file")
             if gh release create "${create_args[@]}"; then
               echo "Release ${tag} published with ${#files[@]} assets"
               exit 0

@@ -11,14 +11,25 @@ import { holdFor, type HoldReason, type PresenceSignals } from '../shared/hold';
 import { readDaybookProfile } from './daybook';
 import { registerExtras } from './extras';
 import { TrayFace } from './tray-face';
-import { checkForUpdates, getUpdateState, installUpdate, setupUpdater } from './updater';
+import { checkForUpdates, getUpdateState, installUpdate, onUpdateState, readChangelog, setupUpdater, updateLater } from './updater';
+import { feedbackGmailUrl } from '../shared/feedback';
 import { hasRendererExport, rendererOutDir, startStaticServer, UI_PORT } from './static-server';
 
 const isDev = process.env.ELECTRON_DEV === '1';
 const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
-const FEEDBACK_MAIL = 'mailto:?subject=' + encodeURIComponent('Stickies feedback');
 
 let state: AppState;
+
+/** Opens Gmail in the browser with the feedback email already written, ready for their words. */
+function openFeedback() {
+  const os =
+    process.platform === 'darwin'
+      ? `macOS ${process.getSystemVersion()}`
+      : process.platform === 'win32'
+        ? `Windows ${process.getSystemVersion()}`
+        : `${process.platform} ${process.getSystemVersion()}`;
+  return shell.openExternal(feedbackGmailUrl({ name: state.settings.name, version: app.getVersion(), os }));
+}
 let baseUrl = `http://127.0.0.1:${UI_PORT}`;
 let wall: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
@@ -219,12 +230,22 @@ function refreshTray() {
             click: () => state.setSettings({ pausedUntil: new Date(Date.now() + 3600_000).toISOString() }),
           },
       { type: 'separator' },
-      { label: 'Check for updates', click: () => openWall('/settings/') },
-      { label: 'Send feedback', click: () => void shell.openExternal(FEEDBACK_MAIL) },
+      ...updateMenu(),
+      { label: 'Send feedback', click: () => void openFeedback() },
       { type: 'separator' },
       { label: 'Quit Stickies', click: () => { quitting = true; app.quit(); } },
     ]),
   );
+}
+
+/** The tray says when a new version is waiting, since Stickies often runs with no window open. */
+function updateMenu(): Electron.MenuItemConstructorOptions[] {
+  const u = getUpdateState();
+  const open = () => openWall('/updates/');
+  if (u.phase === 'ready') return [{ label: `Restart to update to ${u.next}`, click: () => void installUpdate() }, { label: 'What’s new…', click: open }];
+  if (u.phase === 'downloading') return [{ label: `Downloading ${u.next}… ${u.percent ?? 0}%`, click: open }];
+  if (u.phase === 'available') return [{ label: `Get Stickies ${u.next}…`, click: open }];
+  return [{ label: 'Check for updates…', click: () => { openWall('/updates/'); void checkForUpdates(); } }];
 }
 
 /* ---------------- ipc ---------------- */
@@ -258,7 +279,7 @@ function registerIpc() {
   ipcMain.handle('daybook:profile', () => readDaybookProfile());
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), shortcutOk, platform: process.platform }));
   ipcMain.handle('app:openWall', (_e, r?: string) => openWall(r));
-  ipcMain.handle('app:feedback', () => shell.openExternal(FEEDBACK_MAIL));
+  ipcMain.handle('app:feedback', () => openFeedback());
 
   ipcMain.handle('overlay:hover', (_e, over: boolean) => {
     overlay?.setIgnoreMouseEvents(!over, { forward: true });
@@ -284,7 +305,19 @@ function registerIpc() {
 
   ipcMain.handle('updates:state', () => getUpdateState());
   ipcMain.handle('updates:check', () => checkForUpdates().then(getUpdateState));
-  ipcMain.handle('updates:install', () => installUpdate());
+  ipcMain.handle('updates:install', () => {
+    const r = installUpdate();
+    // the installer needs every window gone: let the wall close instead of hiding
+    if (r.ok && getUpdateState().canInstallInPlace && app.isPackaged) quitting = true;
+    return r;
+  });
+  ipcMain.handle('updates:later', () => updateLater());
+  // Mac: the old app must be closed before the new one can replace it in Applications
+  ipcMain.handle('updates:quit', () => {
+    quitting = true;
+    app.quit();
+  });
+  ipcMain.handle('updates:changelog', () => readChangelog());
   registerExtras(() => state);
 }
 
@@ -347,6 +380,7 @@ app.whenReady().then(async () => {
   refreshTray();
   setInterval(refreshTray, 60_000);
   applyLoginItem();
+  onUpdateState(() => refreshTray());
   setupUpdater();
 
   if (!state.settings.onboarded || !openedHidden()) openWall();

@@ -10,7 +10,7 @@
 |------|------|
 | electron/main.ts | Windows (wall, overlay, capture), tray, global shortcut, IPC |
 | electron/scheduler.ts | waiting → due, catch-up after sleep |
-| electron/updater.ts | electron-updater + GitHub Releases (Mac: "download new version", never fake install) |
+| electron/updater.ts | electron-updater + GitHub Releases (Mac: .dmg + Terminal line, never fake install). Release notes = CHANGELOG.md, see docs/RELEASING.md |
 | electron/daybook.ts | read-only Daybook profile (name, days, hours) |
 | electron/static-server.ts | serves renderer/out on **41773** (dev uses the same port) |
 | shared/ | types, parse (plain language), recur, notes, store, starters + `core.test.ts` |
