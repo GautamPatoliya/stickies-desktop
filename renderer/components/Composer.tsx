@@ -1,7 +1,7 @@
 'use client';
 
-import { AnimatePresence, motion, useIsPresent } from 'motion/react';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, animate, motion, useIsPresent, useMotionValue } from 'motion/react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, useNow } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { Clip, Pin } from '@/components/Pin';
@@ -35,8 +35,12 @@ const spring = { type: 'spring', stiffness: 380, damping: 32 } as const;
 
 export function ComposerHost({ settings, notes, children }: { settings: Settings | null; notes: Note[]; children: ReactNode }) {
   const [init, setInit] = useState<ComposerInit | null>(null);
+  const [openings, setOpenings] = useState(0);
   const [stuck, setStuck] = useState(0);
-  const open = useCallback((i: ComposerInit = { fromButton: true }) => setInit(i), []);
+  const open = useCallback((i: ComposerInit = { fromButton: true }) => {
+    setOpenings((n) => n + 1);
+    setInit(i);
+  }, []);
 
   // N opens a new note from anywhere on the wall (not while typing somewhere)
   useEffect(() => {
@@ -59,7 +63,7 @@ export function ComposerHost({ settings, notes, children }: { settings: Settings
       <AnimatePresence>
         {init && settings && (
           <Composer
-            key="composer"
+            key={openings}
             init={init}
             settings={settings}
             recent={notes.map((n) => n.color)}
@@ -155,6 +159,36 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
   };
 
   const fromButton = !!init.fromButton && !editing;
+  // The note flies out of the + button and back into it. Measured, not a shared-layout morph,
+  // so it always ends fully on screen however fast you open and close.
+  const noteRef = useRef<HTMLDivElement>(null);
+  const nx = useMotionValue(0);
+  const ny = useMotionValue(0);
+  const ns = useMotionValue(1);
+  const nr = useMotionValue(0);
+  const [home, setHome] = useState<{ x: number; y: number; s: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = noteRef.current;
+    const from = fromButton ? document.querySelector('.nb-slot')?.getBoundingClientRect() : null;
+    if (!el) return;
+    if (!from) {
+      ns.set(0.88); nr.set(-4); ny.set(24);
+      void animate(ns, 1, { type: 'spring', stiffness: 300, damping: 26 });
+      void animate(nr, 0, { type: 'spring', stiffness: 300, damping: 26 });
+      void animate(ny, 0, { type: 'spring', stiffness: 300, damping: 26 });
+      return;
+    }
+    const to = el.getBoundingClientRect();
+    const h = { x: from.left + from.width / 2 - (to.left + to.width / 2), y: from.top + from.height / 2 - (to.top + to.height / 2), s: from.width / to.width };
+    setHome(h);
+    nx.set(h.x); ny.set(h.y); ns.set(h.s); nr.set(-8);
+    const t = { type: 'spring', stiffness: 210, damping: 25, mass: 0.9 } as const;
+    void animate(nx, 0, t);
+    void animate(ny, 0, t);
+    void animate(ns, 1, t);
+    void animate(nr, 0, { ...t, damping: 18 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const size = handSize(text.length);
 
   return (
@@ -169,14 +203,16 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
       </motion.button>
 
       <div className="c-stage">
-        <motion.div className="c-left" exit={{ opacity: 0, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}>
+        <div className="c-left">
           <motion.div
+            ref={noteRef}
             className="c-note"
-            layoutId={fromButton ? 'new-note' : undefined}
-            initial={fromButton ? { opacity: 1 } : { opacity: 0, scale: 0.86, rotate: -5, y: 30 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
-            exit={fromButton ? { opacity: 0, transition: { duration: 0.15 } } : { opacity: 0, scale: 0.9, y: 20, transition: { duration: 0.2 } }}
-            transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+            style={{ x: nx, y: ny, scale: ns, rotate: nr }}
+            exit={
+              home
+                ? { x: home.x, y: home.y, scale: home.s, rotate: -8, opacity: 0, transition: { duration: 0.34, ease: [0.4, 0, 0.2, 1], opacity: { duration: 0.34, ease: [0.7, 0, 1, 1] } } }
+                : { scale: 0.92, y: 16, opacity: 0, transition: { duration: 0.2 } }
+            }
           >
             <Paper paper={paper} color={color} look={look} className="big">
               <motion.div className="c-inner" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: fromButton ? 0.22 : 0.05, duration: 0.25 } }}>
@@ -206,19 +242,24 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
             </Paper>
           </motion.div>
 
-          <AnimatePresence propagate>
-            {!editing && !text && (
-              <motion.div className="c-ideas" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-                <span>need a start?</span>
-                {IDEAS.slice(0, 4).map((i) => (
-                  <button key={i} className="chip" onClick={() => { setText(i); ta.current?.focus(); }}>
-                    {i}
-                  </button>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+          {!editing && (
+            <motion.div
+              className="c-ideas"
+              aria-hidden={!!text}
+              style={{ pointerEvents: text ? 'none' : undefined }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={text ? { opacity: 0, y: 4, transition: { duration: 0.12 } } : { opacity: 1, y: 0, transition: { delay: 0.3, duration: 0.25 } }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            >
+              <span>need a start?</span>
+              {IDEAS.slice(0, 4).map((i) => (
+                <button key={i} className="chip" tabIndex={text ? -1 : 0} onClick={() => { setText(i); ta.current?.focus(); }}>
+                  {i}
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </div>
 
         <motion.aside className="c-panel" initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0, transition: { ...spring, delay: 0.06 } }} exit={{ opacity: 0, x: 20, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}>
           <WhenPicker
@@ -306,7 +347,7 @@ export function NewNoteButton({ color, paper }: { color: NoteColor; paper: Paper
       </AnimatePresence>
       <motion.button className="nb" onClick={() => open({ fromButton: true })} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} animate={stuck ? { rotate: [0, -3, 2, 0] } : undefined} transition={{ duration: 0.4 }}>
         <span className="nb-slot">
-          {!isOpen && <motion.span layoutId="new-note" className={`nb-note sw-${paper}`} style={paper === 'sticky' ? { background: `var(--${color})` } : undefined} transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }} />}
+          <motion.span className={`nb-note sw-${paper}`} style={paper === 'sticky' ? { background: `var(--${color})` } : undefined} animate={{ opacity: isOpen ? 0 : 1, scale: isOpen ? 0.6 : 1 }} transition={isOpen ? { duration: 0.08 } : { delay: 0.3, type: 'spring', stiffness: 420, damping: 18 }} />
           <svg viewBox="0 0 12 12" className="nb-plus"><path d="M6 2.5v7M2.5 6h7" /></svg>
         </span>
         <span>new note</span>

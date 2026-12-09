@@ -2,6 +2,11 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Fixed: the note in the composer sometimes didn't appear. It now flies out of the New note button and always lands fully visible, however fast you open and close.
+* Fixed a console error when closing the composer.
+* The desk: a tear-off calendar, a mug of tea that steams in the morning and after lunch (click it for a fresh cup), a small plant that grows a leaf for every day of your best habit streak, a pen doodle in the margin that changes daily, and a warm desk-lamp glow in the evening.
+* Your greeting is written in when the wall opens. Finishing a note sends up little bits of paper.
+* Fridays get patterned washi tape, and from Friday afternoon a small receipt shows what your week added up to.
 * Each note now remembers what holds it up: tape, a push pin or a binder clip. Choose it in the composer (pins come in five colors). Existing notes keep exactly what they showed.
 * The push pin is now a glossy 3D pin; new binder clip.
 * Closing the composer is quicker and smoother; the "need a start?" ideas leave with it.

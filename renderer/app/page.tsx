@@ -13,7 +13,7 @@ import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
 import { Stamp } from '@/components/Stamp';
 import { Masonry } from '@/components/Masonry';
-import { CoffeeRing, Curl, DayArc, lightOf, Pencil } from '@/components/Desk';
+import { CoffeeRing, Curl, DayArc, lightOf, MarginDoodle, Mug, paperBurst, Pencil, Plant, TearCalendar, WeekSlip } from '@/components/Desk';
 import { ComposerHost, NewNoteButton, useComposer } from '@/components/Composer';
 
 
@@ -34,6 +34,7 @@ export default function Wall() {
   const settings = useSettings();
   const now = useNow(1000);
   const [view, setViewState] = useState<View>('wall');
+  const [freshUntil, setFreshUntil] = useState(0);
   // the view lives in the address (#habits, #crumpled) so the rail can open it from any screen
   useEffect(() => {
     const sync = () => setViewState(viewFromHash(window.location.hash));
@@ -68,6 +69,14 @@ export default function Wall() {
     .map((n) => ({ n, d: streak(n.doneDays, now) }))
     .filter((x) => x.d >= 2)
     .slice(0, 3);
+  const bestStreak = Math.max(0, ...notes.filter((n) => n.repeat.kind !== 'none').map((n) => streak(n.doneDays, now)));
+  // the week so far, from Monday
+  const weekStart = new Date(now);
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekDone = crumpled.filter((n) => new Date(n.doneAt!) >= weekStart).length;
+  const weekKeys = new Set(Array.from({ length: 7 }, (_, i) => dayKey(new Date(+weekStart + i * 86_400_000))));
+  const weekHabitDays = notes.reduce((a, n) => a + n.doneDays.filter((d) => weekKeys.has(d)).length, 0);
 
   const todayCount = today.length + (upNext && upNext.dueAt && sameDay(new Date(upNext.dueAt), now) ? 1 : 0);
 
@@ -77,14 +86,18 @@ export default function Wall() {
   return (
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
-      <main className="wall" data-light={lightOf(now)}>
+      <main className={`wall ${now.getDay() === 5 ? 'friday' : ''}`} data-light={lightOf(now)}>
+        {view === 'wall' && <MarginDoodle now={now} />}
         {view === 'wall' && <CoffeeRing now={now} />}
         <header>
-          <div>
-            <h1>{greeting(settings.name, now)}</h1>
+          <div className="head-l">
+            <TearCalendar now={now} />
+            <div>
+            <h1 className="write-in">{greeting(settings.name, now)}</h1>
             <div className="sub">
               {todayCount} {todayCount === 1 ? 'thing' : 'things'} today · {doneToday} done ·{' '}
               {dueNow ? `${dueNow} waiting on your desk` : 'nothing overdue'}
+            </div>
             </div>
           </div>
           <div className="head-r">
@@ -111,6 +124,11 @@ export default function Wall() {
               {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">nothing scheduled.<br />enjoy the quiet.</div>}
               <Pencil />
               <div className="vibe">{vibeLine(now, settings, { dueNow, left: todayCount, done: doneToday })}</div>
+              <div className="desk-row">
+                <Mug now={now} fresh={now.getTime() < freshUntil} onRefill={() => setFreshUntil(Date.now() + 4 * 60_000)} />
+                <Plant streak={bestStreak} />
+              </div>
+              <WeekSlip done={weekDone} habitDays={weekHabitDays} now={now} />
             </div>
             <div>
               {view === 'repeat' ? (
@@ -165,7 +183,10 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
         </div>
         <div className="acts">
           <button onClick={() => void api.snooze(note.id, 15)}>Snooze</button>
-          <button className="p" onClick={() => void api.done(note.id)}>
+          <button className="p" onClick={(e) => {
+            paperBurst(e.clientX, e.clientY);
+            void api.done(note.id);
+          }}>
             {note.state === 'due' ? 'Done' : 'Done early'}
           </button>
         </div>
@@ -245,7 +266,10 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
           {note.paper === 'sticky' && (
             <button title="change color" aria-label="change color" className="swatch" style={{ background: `var(--${nextColor})` }} onClick={() => void api.updateNote(note.id, { color: nextColor })} />
           )}
-          <button title="done" aria-label="done" onClick={() => void api.done(note.id)}>
+          <button title="done" aria-label="done" onClick={(e) => {
+            paperBurst(e.clientX, e.clientY);
+            void api.done(note.id);
+          }}>
             <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
           </button>
           <button title="tear up" aria-label="delete" onClick={() => void api.remove(note.id)}>
@@ -352,7 +376,10 @@ function HabitCard({ note, now }: { note: Note; now: Date }) {
           <button title="change it" aria-label="edit" onClick={() => open({ note })}>
             <svg viewBox="0 0 12 12"><path d="M7.8 2.4l1.8 1.8M2.5 9.5l.5-2.3 5.2-5.2 1.8 1.8L4.8 9z" /></svg>
           </button>
-          <button title="done for now" aria-label="done for now" onClick={() => void api.done(note.id)}>
+          <button title="done for now" aria-label="done for now" onClick={(e) => {
+            paperBurst(e.clientX, e.clientY);
+            void api.done(note.id);
+          }}>
             <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
           </button>
           <button title="stop this habit" aria-label="delete" onClick={() => void api.remove(note.id)}>
