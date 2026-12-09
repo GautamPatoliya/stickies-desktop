@@ -7,7 +7,7 @@
   "author": "Gautam Patoliya",
   "main": "dist-electron/electron/main.js",
   "scripts": {
-    "dev": "npm run build:electron && concurrently -k \"next dev renderer -p 41773\" \"wait-on http://127.0.0.1:41773 && cross-env ELECTRON_DEV=1 electron .\"",
+    "dev": "npm run build:electron && concurrently -k \"next dev renderer -p 41773\" \"wait-on http://127.0.0.1:41773 && node scripts/dev-electron.mjs\"",
     "icons:generate": "node scripts/generate-icons.mjs",
     "typecheck": "tsc -p renderer/tsconfig.json --noEmit && tsc -p electron/tsconfig.json --noEmit",
     "test": "tsc -p electron/tsconfig.json && node --test dist-electron/shared/*.test.js",

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { api, hhmmToMin, minToHHMM } from '@/lib/api';
+import { api } from '@/lib/api';
+import { TimeField } from '@/components/When';
 import { Paper } from '@/components/Paper';
 import { useMacClass } from '@/components/Shell';
 import { randomLook, rng } from '@shared/look';
@@ -130,13 +131,13 @@ export default function Onboarding() {
                     </div>
                     <div className="frow">
                       <span className="k">hours</span>
-                      <input className="time" type="time" value={minToHHMM(start)} onChange={(e) => setStart(hhmmToMin(e.target.value))} />
+                      <TimeField variant="hand" label="work starts" value={start} onChange={setStart} />
                       →
-                      <input className="time" type="time" value={minToHHMM(end)} onChange={(e) => setEnd(hhmmToMin(e.target.value))} />
+                      <TimeField variant="hand" label="work ends" value={end} onChange={setEnd} />
                     </div>
                     <div className="frow">
                       <span className="k">quiet after</span>
-                      <input className="time" type="time" value={minToHHMM(quiet)} onChange={(e) => setQuiet(hhmmToMin(e.target.value))} />
+                      <TimeField variant="hand" label="quiet after" value={quiet} onChange={setQuiet} />
                     </div>
                   </Paper>
                 </div>

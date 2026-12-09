@@ -22,6 +22,15 @@ export function useMacClass() {
   return mac ? 'mac' : '';
 }
 
+/** Each wall view has its own address, so the rail works from any screen (settings included). */
+export const VIEW_HASH: Record<Exclude<View, 'settings'>, string> = { wall: '', repeat: '#habits', crumpled: '#crumpled' };
+
+export function viewFromHash(hash: string): Exclude<View, 'settings'> {
+  if (hash === '#habits') return 'repeat';
+  if (hash === '#crumpled') return 'crumpled';
+  return 'wall';
+}
+
 export function Shell({ view, onView, children }: { view: View; onView?: (v: View) => void; children: ReactNode }) {
   const mac = useMacClass();
   const item = (v: Exclude<View, 'settings'>, label: string) =>
@@ -30,10 +39,8 @@ export function Shell({ view, onView, children }: { view: View; onView?: (v: Vie
         {I[v]}
       </button>
     ) : (
-      <Link href="/" aria-label={label}>
-        <button className={view === v ? 'on' : ''} data-t={label} tabIndex={-1}>
-          {I[v]}
-        </button>
+      <Link href={`/${VIEW_HASH[v]}`} className={`rail-btn${view === v ? ' on' : ''}`} data-t={label} aria-label={label}>
+        {I[v]}
       </Link>
     );
   return (
@@ -46,10 +53,8 @@ export function Shell({ view, onView, children }: { view: View; onView?: (v: Vie
           {item('crumpled', 'Crumpled')}
         </div>
         <div className="sp" />
-        <Link href="/settings/" className="nodrag" aria-label="Settings">
-          <button className={view === 'settings' ? 'on' : ''} data-t="Settings" tabIndex={-1}>
-            {I.settings}
-          </button>
+        <Link href="/settings/" className={`rail-btn nodrag${view === 'settings' ? ' on' : ''}`} data-t="Settings" aria-label="Settings">
+          {I.settings}
         </Link>
       </nav>
       {children}

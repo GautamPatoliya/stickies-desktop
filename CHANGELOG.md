@@ -2,6 +2,9 @@
 
 ## 0.1.0 - 2026-12-09
 
+* New "when?" picker on the add bar: day strip and calendar, hour and minute grid, quick picks, and repeat (daily, work days, weekly, every few hours). Typing a time still works.
+* Settings redesigned: custom time fields, a picture of your day, a corner picker for where notes land, quick pause lengths.
+* Fixed: the second paper (notebook) couldn't be picked; sidebar icons did nothing from Settings; notes froze when clicked after an app update during dev.
 * First pilot build.
 * Notes land on your desktop as real paper: they drop in, swing on their tape, and the title writes itself.
 * Done scrunches the note into a ball and tosses it away; snooze folds it off the edge of the screen.

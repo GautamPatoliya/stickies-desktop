@@ -5,20 +5,17 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, fmtTime, relative, useNotes, useNow, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
-import { Shell, type View } from '@/components/Shell';
+import { Shell, VIEW_HASH, viewFromHash, type View } from '@/components/Shell';
 import { parseInput } from '@shared/parse';
 import { dayKey, streak } from '@shared/recur';
-import { PAPERS, type Note, type Paper as PaperKind, type Settings } from '@shared/types';
+import { type Note, type Paper as PaperKind, type Settings } from '@shared/types';
 import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
 import { Stamp } from '@/components/Stamp';
+import { PaperPicker } from '@/components/PaperPicker';
+import { ClockIcon, Popover, WhenPicker } from '@/components/When';
+import { EMPTY_WHEN, describe, dueFrom, isPast, whenFromDate, type When } from '@shared/when';
 
-const CHIPS = [
-  { label: 'in 10m', add: 'in 10 minutes' },
-  { label: 'in 1h', add: 'in 1 hour' },
-  { label: 'tonight', add: 'tonight' },
-  { label: 'tmrw am', add: 'tomorrow 9am' },
-];
 
 function greeting(name: string, now: Date) {
   const n = name || 'there';
@@ -36,7 +33,20 @@ export default function Wall() {
   const notes = useNotes();
   const settings = useSettings();
   const now = useNow(1000);
-  const [view, setView] = useState<View>('wall');
+  const [view, setViewState] = useState<View>('wall');
+  // the view lives in the address (#habits, #crumpled) so the rail can open it from any screen
+  useEffect(() => {
+    const sync = () => setViewState(viewFromHash(window.location.hash));
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  const setView = (v: View) => {
+    if (v === 'settings') return;
+    const h = VIEW_HASH[v];
+    history.replaceState(null, '', h || window.location.pathname);
+    setViewState(v);
+  };
 
   useEffect(() => {
     if (settings && !settings.onboarded) router.replace('/onboarding/');
@@ -128,14 +138,39 @@ export default function Wall() {
 function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
   const [text, setText] = useState('');
   const [paper, setPaper] = useState<PaperKind>(defaultPaper);
+  const [when, setWhen] = useState<When>(EMPTY_WHEN);
+  const [touched, setTouched] = useState(false); // picker wins over typed words once used
+  const [open, setOpen] = useState(false);
+  const now = useNow(15_000);
   const input = useRef<HTMLInputElement>(null);
   const parsed = useMemo(() => (text.trim() ? parseInput(text) : null), [text]);
   useEffect(() => setPaper(defaultPaper), [defaultPaper]);
 
+  const dueAt = touched ? dueFrom(when, now) : parsed?.dueAt ?? null;
+  const repeat = touched ? when.repeat : parsed?.repeat ?? { kind: 'none' as const };
+  const past = touched && isPast(when, now);
+  const whenLabel = touched ? describe(when, now) : parsed?.dueAt || parsed?.repeat.kind !== 'none' ? parsed?.summary : null;
+
+  const toggle = () => {
+    if (!open && !touched) setWhen(parsed ? whenFromDate(parsed.dueAt, parsed.repeat) : EMPTY_WHEN);
+    setOpen((o) => !o);
+  };
+
   const stick = async () => {
-    if (!parsed) return;
-    await api.createNote({ text: parsed.title, dueAt: parsed.dueAt?.toISOString() ?? null, repeat: parsed.repeat, paper, color: parsed.color });
+    if (!parsed || past) return;
+    const due = touched ? dueFrom(when, new Date()) : parsed.dueAt;
+    await api.createNote({
+      text: parsed.title,
+      dueAt: due?.toISOString() ?? null,
+      repeat,
+      paper,
+      color: parsed.color,
+      ...(touched && repeat.kind === 'interval' ? { workOnly: when.workOnly } : {}),
+    });
     setText('');
+    setWhen(EMPTY_WHEN);
+    setTouched(false);
+    setOpen(false);
     input.current?.focus();
   };
 
@@ -149,18 +184,34 @@ function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void stick()}
         />
-        {CHIPS.map((c) => (
-          <button key={c.label} className="chip" onClick={() => setText((t) => `${t.trim()} ${c.add}`.trim())}>
-            {c.label}
+        <span className="anchor">
+          <button className={`when-btn ${whenLabel ? 'set' : ''} ${open ? 'open' : ''}`} onClick={toggle} aria-expanded={open}>
+            <ClockIcon />
+            <span>{whenLabel ?? 'when?'}</span>
           </button>
-        ))}
-        <div className="papers" role="radiogroup" aria-label="paper">
-          {PAPERS.map((p) => (
-            <button key={p} className={`sw-${p} ${paper === p ? 'on' : ''}`} title={p} aria-label={p} onClick={() => setPaper(p)} />
-          ))}
+          <Popover open={open} onClose={() => setOpen(false)} align="right" className="when-pop">
+            <WhenPicker
+              value={when}
+              now={now}
+              onChange={(w) => {
+                setWhen(w);
+                setTouched(true);
+              }}
+              onClear={() => {
+                setWhen(EMPTY_WHEN);
+                setTouched(false);
+              }}
+              onDone={() => {
+                setOpen(false);
+                input.current?.focus();
+              }}
+            />
+          </Popover>
+        </span>
+        <div className="papers-slot">
+          <PaperPicker value={paper} onChange={setPaper} />
         </div>
-        <kbd>{typeof window !== 'undefined' && window.stickies?.platform === 'darwin' ? '⌘⇧Space' : 'Ctrl+Shift+Space'}</kbd>
-        <button className="go" disabled={!parsed} onClick={() => void stick()}>
+        <button className="go" disabled={!parsed || past} onClick={() => void stick()}>
           Stick it
         </button>
       </div>
@@ -168,11 +219,12 @@ function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
         {parsed ? (
           <>
             <span>→ <b>{parsed.title}</b></span>
-            <span>{parsed.summary}</span>
+            <span>{dueAt ? (touched ? describe(when, now) : parsed.summary) : 'no time: it stays on your wall'}</span>
+            {past && <span className="warn">pick a later time</span>}
           </>
         ) : (
           <>
-            try <b>“water every 2h”</b> · <b>“call mom sun 7pm”</b> · <b>“pay bill fri”</b>
+            type it, or pick a time with <b>when?</b> · try <b>“water every 2h”</b> · <b>“call mom sun 7pm”</b>
           </>
         )}
       </div>

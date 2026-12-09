@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, type Settings } from './types';
 import { firstDue, STARTERS } from './starters';
 import { holdFor } from './hold';
 import { describeRepeat, habitLine, lastWeek } from './habits';
+import { EMPTY_WHEN, addDays, describe, dueFrom, fmtMinutes, isPast, midnight } from './when';
 import { isWorkTime } from './recur';
 
 // Tuesday 8 Dec 2026, 4:18 pm local
@@ -130,4 +131,25 @@ test('habits: repeat labels, week row, kind lines', () => {
   assert.equal(habitLine({ doneDays: ['2026-12-07', '2026-12-08'] }, NOW), '2 days in a row');
   assert.equal(habitLine({ doneDays: ['2026-12-01'] }, NOW), 'fresh start today');
   assert.equal(habitLine({ doneDays: [] }, NOW), 'first one today');
+});
+
+test('when: picker parts turn into the right first time', () => {
+  const now = NOW; // Tue 8 Dec 2026, 4:18 pm
+  const at = (d: Date | null) => d && `${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // a time with no day: today if ahead, tomorrow if passed
+  assert.equal(at(dueFrom({ ...EMPTY_WHEN, minutes: 17 * 60 + 30 }, now)), '8 17:30');
+  assert.equal(at(dueFrom({ ...EMPTY_WHEN, minutes: 9 * 60 }, now)), '9 9:00');
+  // a day with no time: 9 am
+  assert.equal(at(dueFrom({ ...EMPTY_WHEN, day: addDays(midnight(now), 2) }, now)), '10 9:00');
+  // interval with no time: one interval from now
+  assert.equal(at(dueFrom({ ...EMPTY_WHEN, repeat: { kind: 'interval', minutes: 120 } }, now)), '8 18:18');
+  // a picked day in the past is flagged, not silently moved
+  assert.equal(isPast({ ...EMPTY_WHEN, day: midnight(now), minutes: 9 * 60 }, now), true);
+  assert.equal(describe({ ...EMPTY_WHEN, day: addDays(midnight(now), 1), minutes: 21 * 60 + 30 }, now), 'tomorrow at 9:30 pm');
+  assert.equal(describe({ ...EMPTY_WHEN, repeat: { kind: 'interval', minutes: 120 } }, now), 'every 2 hours, in work hours');
+  assert.equal(describe({ day: null, minutes: 600, repeat: { kind: 'workdays' }, workOnly: false }, now), 'tomorrow at 10:00 am · every work day');
+  // weekly mon+thu from a Tuesday afternoon: Thursday
+  assert.equal(at(dueFrom({ ...EMPTY_WHEN, minutes: 600, repeat: { kind: 'weekly', days: [1, 4] } }, now)), '10 10:00');
+  assert.equal(fmtMinutes(0), '12:00 am');
+  assert.equal(fmtMinutes(12 * 60 + 5), '12:05 pm');
 });
