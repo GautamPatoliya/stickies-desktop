@@ -54,6 +54,7 @@
       "renderer/out/**/*",
       "package.json",
       "CHANGELOG.md",
+      "THIRD_PARTY_NOTICES.md",
       "build/icon.png",
       "!**/node_modules/next/**/*",
       "!**/node_modules/@next/**/*",
