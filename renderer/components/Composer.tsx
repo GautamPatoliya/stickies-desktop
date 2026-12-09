@@ -4,11 +4,12 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, useNow } from '@/lib/api';
 import { Paper } from '@/components/Paper';
+import { Clip, Pin } from '@/components/Pin';
 import { PaperPicker } from '@/components/PaperPicker';
 import { WhenPicker } from '@/components/When';
 import { randomLook } from '@shared/look';
 import { parseInput, pickColor } from '@shared/parse';
-import { COLORS, type Note, type NoteColor, type Paper as PaperKind, type Repeat, type Settings } from '@shared/types';
+import { COLORS, HOLDS, PIN_COLORS, type Note, type NoteColor, type Paper as PaperKind, type Repeat, type Settings } from '@shared/types';
 import { EMPTY_WHEN, describe, dueFrom, isPast, whenFromDate, type When } from '@shared/when';
 
 /** What to open the composer with: nothing (a new note), a note to edit, or a repeat preset (new habit). */
@@ -91,7 +92,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
   const [text, setText] = useState(editing?.text ?? '');
   const [paper, setPaper] = useState<PaperKind>(editing?.paper ?? settings.defaultPaper);
   const [chosenColor, setChosenColor] = useState<NoteColor | null>(editing?.color ?? null);
-  const [look] = useState(() => editing?.look ?? randomLook());
+  const [look, setLook] = useState(() => editing?.look ?? randomLook());
   const [when, setWhen] = useState<When>(() =>
     editing
       ? whenFromDate(editing.dueAt ? new Date(editing.dueAt) : null, editing.repeat, editing.workOnly)
@@ -142,6 +143,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
         repeat,
         paper,
         color,
+        look,
         workOnly: repeat.kind === 'interval' ? when.workOnly : editing.workOnly,
         // moved to a later time: it leaves the desk and waits again
         state: editing.state === 'due' && later ? 'waiting' : editing.state,
@@ -157,7 +159,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
 
   return (
     <div className="composer" style={{ pointerEvents: present ? undefined : 'none' }} role="dialog" aria-modal="true" aria-label={editing ? 'edit note' : 'new note'}>
-      <motion.div className="c-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.25 } }} transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }} onClick={() => onClose(false)}>
+      <motion.div className="c-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.28, ease: [0.4, 0, 0.2, 1] } }} transition={{ duration: 0.38, ease: [0.2, 0.8, 0.2, 1] }} onClick={() => onClose(false)}>
         <div className="c-grain" />
       </motion.div>
 
@@ -167,7 +169,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
       </motion.button>
 
       <div className="c-stage">
-        <div className="c-left">
+        <motion.div className="c-left" exit={{ opacity: 0, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }}>
           <motion.div
             className="c-note"
             layoutId={fromButton ? 'new-note' : undefined}
@@ -204,7 +206,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
             </Paper>
           </motion.div>
 
-          <AnimatePresence>
+          <AnimatePresence propagate>
             {!editing && !text && (
               <motion.div className="c-ideas" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.3 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
                 <span>need a start?</span>
@@ -216,9 +218,9 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </motion.div>
 
-        <motion.aside className="c-panel" initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0, transition: { ...spring, delay: 0.06 } }} exit={{ opacity: 0, x: 32, transition: { duration: 0.18 } }}>
+        <motion.aside className="c-panel" initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0, transition: { ...spring, delay: 0.06 } }} exit={{ opacity: 0, x: 20, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}>
           <WhenPicker
             bare
             value={when}
@@ -237,6 +239,28 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
                   <motion.div className="colors" role="radiogroup" aria-label="sticky color" initial={{ width: 0, opacity: 0 }} animate={{ width: 'auto', opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={spring}>
                     {COLORS.map((c) => (
                       <button key={c} role="radio" aria-checked={color === c} aria-label={c} className={color === c ? 'on' : ''} style={{ background: `var(--${c})` }} onClick={() => setChosenColor(c)} />
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </section>
+          <section className="when-sec c-hold">
+            <div className="lbl">held by</div>
+            <div className="hold-row" role="radiogroup" aria-label="held by">
+              {HOLDS.map((h) => (
+                <button key={h} role="radio" aria-checked={look.hold === h} className={`hold-opt ${look.hold === h ? 'on' : ''}`} onClick={() => setLook({ ...look, hold: h })}>
+                  <span className="hold-ico">
+                    {h === 'tape' ? <i className="tape-ico" /> : h === 'pin' ? <Pin color={look.pinColor} x={50} size={20} /> : <Clip x={50} />}
+                  </span>
+                  {h}
+                </button>
+              ))}
+              <AnimatePresence initial={false}>
+                {look.hold === 'pin' && (
+                  <motion.div className="colors" role="radiogroup" aria-label="pin color" initial={{ width: 0, opacity: 0 }} animate={{ width: 'auto', opacity: 1 }} exit={{ width: 0, opacity: 0 }} transition={spring}>
+                    {PIN_COLORS.map((c) => (
+                      <button key={c} role="radio" aria-checked={look.pinColor === c} aria-label="pin color" className={look.pinColor === c ? 'on' : ''} style={{ background: c }} onClick={() => setLook({ ...look, pinColor: c })} />
                     ))}
                   </motion.div>
                 )}
@@ -282,7 +306,7 @@ export function NewNoteButton({ color, paper }: { color: NoteColor; paper: Paper
       </AnimatePresence>
       <motion.button className="nb" onClick={() => open({ fromButton: true })} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} animate={stuck ? { rotate: [0, -3, 2, 0] } : undefined} transition={{ duration: 0.4 }}>
         <span className="nb-slot">
-          {!isOpen && <motion.span layoutId="new-note" className={`nb-note sw-${paper}`} style={paper === 'sticky' ? { background: `var(--${color})` } : undefined} transition={{ type: 'spring', stiffness: 260, damping: 26 }} />}
+          {!isOpen && <motion.span layoutId="new-note" className={`nb-note sw-${paper}`} style={paper === 'sticky' ? { background: `var(--${color})` } : undefined} transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }} />}
           <svg viewBox="0 0 12 12" className="nb-plus"><path d="M6 2.5v7M2.5 6h7" /></svg>
         </span>
         <span>new note</span>

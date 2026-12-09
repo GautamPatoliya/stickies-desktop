@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { COLORS, DEFAULT_SETTINGS, PAPERS, type Note, type Settings } from './types';
-import { randomLook } from './look';
+import { COLORS, DEFAULT_SETTINGS, HOLDS, PAPERS, type Note, type NoteLook, type Settings } from './types';
+import { legacyHold, randomLook } from './look';
 
 interface NotesFile {
   version: 1;
@@ -61,7 +61,7 @@ export function normalizeNote(n: Note): Note {
     ...n,
     paper: PAPERS.includes(n.paper) ? n.paper : 'sticky',
     color: COLORS.includes(n.color) ? n.color : 'butter',
-    look: n.look ?? randomLook(),
+    look: normalizeLook(n.look),
     repeat: n.repeat ?? { kind: 'none' },
     workOnly: !!n.workOnly,
     snoozeCount: n.snoozeCount ?? 0,
@@ -69,4 +69,11 @@ export function normalizeNote(n: Note): Note {
     doneDays: Array.isArray(n.doneDays) ? n.doneDays : [],
     pin: n.pin && typeof n.pin.x === 'number' && typeof n.pin.y === 'number' ? n.pin : null,
   };
+}
+
+function normalizeLook(l: Partial<NoteLook> | undefined): NoteLook {
+  if (!l || typeof l.tearSeed !== 'number') return randomLook();
+  const base = l as NoteLook;
+  if (HOLDS.includes(base.hold) && typeof base.pinColor === 'string') return base;
+  return { ...base, ...legacyHold(base.tearSeed) };
 }

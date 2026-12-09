@@ -2,6 +2,10 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Each note now remembers what holds it up: tape, a push pin or a binder clip. Choose it in the composer (pins come in five colors). Existing notes keep exactly what they showed.
+* The push pin is now a glossy 3D pin; new binder clip.
+* Closing the composer is quicker and smoother; the "need a start?" ideas leave with it.
+* Desk details: a sun that crosses your work day (a moon after hours), a pencil by Up Next, a faint coffee ring that moves a little each day, light that shifts from morning to evening, and notes waiting for days start to curl at the corner.
 * New note button (or press N): a full-screen composer on a frosted, grainy backdrop. Write on the note, set the time, paper and color beside it. The same composer edits notes and habits.
 * Some notes hang from a push pin instead of tape.
 * Habits and Crumpled explain what they are and how to add, change or undo.

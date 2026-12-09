@@ -161,3 +161,18 @@ test('new notes get varied colors unless the words hint one', () => {
   for (let i = 0; i < 6; i++) seq.push(pickColor('task', seq));
   assert.equal(new Set(seq).size, 6);
 });
+
+test('a note keeps what holds it; notes saved before that keep what they showed', async () => {
+  const { normalizeNote } = await import('./store');
+  const { legacyHold } = await import('./look');
+  const n = createNote({ text: 'send the weekly report', dueAt: null, repeat: { kind: 'none' } }, DEFAULT_SETTINGS);
+  assert.ok(['tape', 'pin', 'clip'].includes(n.look.hold));
+  assert.deepEqual(normalizeNote(n).look, n.look);
+  const { hold, pinColor, ...old } = n.look;
+  void hold; void pinColor;
+  for (const seed of [3, 17, 120, 999_999]) {
+    const migrated = normalizeNote({ ...n, look: { ...old, tearSeed: seed } as typeof n.look }).look;
+    assert.deepEqual({ hold: migrated.hold, pinColor: migrated.pinColor }, legacyHold(seed));
+    assert.deepEqual(normalizeNote({ ...n, look: migrated }).look, migrated);
+  }
+});

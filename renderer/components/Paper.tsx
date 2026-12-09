@@ -1,8 +1,8 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import { pinOf, tearPath } from '@shared/look';
-import { Pin } from './Pin';
+import { tearPath } from '@shared/look';
+import { Clip, Pin } from './Pin';
 import type { Note, NoteColor, NoteLook, Paper as PaperKind } from '@shared/types';
 
 const TORN: Partial<Record<PaperKind, { bottom?: boolean; right?: boolean }>> = {
@@ -34,9 +34,10 @@ export function Paper({ paper, color, look, className = '', tilt = true, style, 
     clipPath: torn ? tearPath(look.tearSeed, torn) : undefined,
     ...style,
   } as CSSProperties;
-  const pin = pinOf(look);
+  const hold = look.hold ?? 'tape';
+  const holder = hold === 'pin' ? <Pin color={look.pinColor} x={look.tapeX} /> : hold === 'clip' ? <Clip x={look.tapeX} /> : null;
   const sheet = (
-    <div className={`paper p-${paper} ${pin ? 'pinned' : ''} ${className}`} style={vars} onDoubleClick={onDoubleClick}>
+    <div className={`paper p-${paper} hold-${hold} ${className}`} style={vars} onDoubleClick={onDoubleClick}>
       {children}
     </div>
   );
@@ -45,12 +46,12 @@ export function Paper({ paper, color, look, className = '', tilt = true, style, 
   return torn ? (
     <div className="paper-wrap torn" style={rot}>
       {sheet}
-      {pin && <Pin color={pin} x={look.tapeX} />}
+      {holder}
     </div>
   ) : (
     <div className="paper-wrap" style={rot}>
       {sheet}
-      {pin && <Pin color={pin} x={look.tapeX} />}
+      {holder}
     </div>
   );
 }

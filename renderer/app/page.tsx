@@ -13,6 +13,7 @@ import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
 import { Stamp } from '@/components/Stamp';
 import { Masonry } from '@/components/Masonry';
+import { CoffeeRing, Curl, DayArc, lightOf, Pencil } from '@/components/Desk';
 import { ComposerHost, NewNoteButton, useComposer } from '@/components/Composer';
 
 
@@ -76,7 +77,8 @@ export default function Wall() {
   return (
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
-      <main className="wall">
+      <main className="wall" data-light={lightOf(now)}>
+        {view === 'wall' && <CoffeeRing now={now} />}
         <header>
           <div>
             <h1>{greeting(settings.name, now)}</h1>
@@ -86,6 +88,7 @@ export default function Wall() {
             </div>
           </div>
           <div className="head-r">
+            <DayArc now={now} settings={settings} />
             <div className="streaks">
               {habits.map(({ n, d }) => (
                 <span className="pill" key={n.id}>
@@ -106,6 +109,7 @@ export default function Wall() {
             <div>
               <div className="label">UP NEXT</div>
               {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">nothing scheduled.<br />enjoy the quiet.</div>}
+              <Pencil />
               <div className="vibe">{vibeLine(now, settings, { dueNow, left: todayCount, done: doneToday })}</div>
             </div>
             <div>
@@ -233,6 +237,7 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
     <div className={`wn ${editing ? 'editing' : ''}`}>
       <span className="wn-hint">{editing ? 'enter to save · esc to cancel' : 'double-click to edit'}</span>
       <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : startEdit}>
+        {note.state === 'waiting' && now.getTime() - new Date(note.createdAt).getTime() > 3 * 86_400_000 && <Curl />}
         <div className="tools">
           <button title="edit time, paper, color" aria-label="edit" onClick={() => open({ note })}>
             <svg viewBox="0 0 12 12"><path d="M7.8 2.4l1.8 1.8M2.5 9.5l.5-2.3 5.2-5.2 1.8 1.8L4.8 9z" /></svg>

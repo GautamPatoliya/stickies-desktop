@@ -1,4 +1,4 @@
-import type { NoteLook } from './types';
+import { PIN_COLORS, type Hold, type NoteLook } from './types';
 
 /** Seeded RNG so a note's tear is the same on every render. */
 export function rng(seed: number): () => number {
@@ -19,6 +19,7 @@ export function randomLook(rand: () => number = Math.random): NoteLook {
     tapeW: Math.round(56 + rand() * 28),
     tapeAngle: Math.round(sign * (2 + rand() * 5) * 10) / 10,
     tearSeed: Math.floor(rand() * 1e9),
+    ...randomHold(rand),
   };
 }
 
@@ -33,13 +34,18 @@ export function tearPath(seed: number, sides: { bottom?: boolean; right?: boolea
   return `polygon(${pts.join(',')})`;
 }
 
-const PIN_COLORS = ['#cf5a43', '#2f2a24', '#c49a3a', '#4f7f8c'];
+/** Most notes are taped, some pinned, a few clipped. Chosen once at creation and saved. */
+export function randomHold(rand: () => number = Math.random): { hold: Hold; pinColor: string } {
+  const r = rand();
+  return { hold: r < 0.6 ? 'tape' : r < 0.88 ? 'pin' : 'clip', pinColor: PIN_COLORS[Math.floor(rand() * PIN_COLORS.length)] };
+}
 
 /**
- * About three in ten notes hang from a push pin instead of tape. Decided by the saved look,
- * so a note keeps its pin (and pin color) forever; nothing new is stored.
+ * Notes saved before holds were stored: give them exactly what they showed then
+ * (about 3 in 10 pinned, picked from tearSeed), so nothing on anyone's wall changes.
  */
-export function pinOf(look: NoteLook): string | null {
-  const h = Math.abs(Math.floor(look.tearSeed)) % 1000;
-  return h % 10 < 3 ? PIN_COLORS[Math.floor(h / 10) % PIN_COLORS.length] : null;
+export function legacyHold(tearSeed: number): { hold: Hold; pinColor: string } {
+  const OLD = ['#cf5a43', '#2f2a24', '#c49a3a', '#4f7f8c'];
+  const h = Math.abs(Math.floor(tearSeed)) % 1000;
+  return h % 10 < 3 ? { hold: 'pin', pinColor: OLD[Math.floor(h / 10) % OLD.length] } : { hold: 'tape', pinColor: PIN_COLORS[h % PIN_COLORS.length] };
 }

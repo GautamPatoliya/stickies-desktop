@@ -12,12 +12,20 @@ export type Repeat =
   | { kind: 'weekly'; days: number[] };
 
 /** Generated once at creation and kept forever, so a note always looks the same. */
+/** What holds a note up. Saved on the note, so it never changes on its own. */
+export type Hold = 'tape' | 'pin' | 'clip';
+export const HOLDS: Hold[] = ['tape', 'pin', 'clip'];
+export const PIN_COLORS = ['#d2553f', '#33302b', '#c99a35', '#4f8090', '#7d6bb0'];
+
 export interface NoteLook {
   tilt: number;
   tapeX: number;
   tapeW: number;
   tapeAngle: number;
   tearSeed: number;
+  hold: Hold;
+  /** head color when hold is 'pin' */
+  pinColor: string;
 }
 
 /** waiting = scheduled, due = on the desktop now, done = crumpled. */
