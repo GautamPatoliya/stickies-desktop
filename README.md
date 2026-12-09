@@ -5,7 +5,7 @@ Paper reminders that land on your desktop. Made for the office team that uses Da
 ## Install (pilot)
 
 * **Windows:** run `Stickies-Setup-x.y.z.exe`. If SmartScreen appears: **More info → Run anyway**. No admin needed.
-* **Mac:** open the `.dmg`, drag Stickies to Applications, then right-click → **Open** the first time.
+* **Mac (Apple silicon):** open the `.dmg` and drag Stickies to Applications. The first time, macOS says it can't verify the developer: click **Done**, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** (on older macOS, right-click Stickies → **Open** also works). Only needed once.
 
 Stickies starts with your computer and lives in the tray / menu bar. Press **Ctrl+Shift+Space** (⌘⇧Space on Mac) anywhere to write a note.
 

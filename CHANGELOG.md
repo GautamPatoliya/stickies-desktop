@@ -2,6 +2,7 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Installing on a Mac: the first time, macOS can't verify the developer. Click Done, then System Settings → Privacy & Security → Open Anyway. Only needed once. (Apple silicon Macs.)
 * New "need a start?" ideas that change with the time of day: things people actually set at work (standup every weekday, clear the inbox at 11, stretch at 4pm, submit timesheet friday 5pm, share today's update at 6pm…), each showing how to write a time or a repeat.
 * Fixed: "tomorrow's" and "today's" in a note were read as a date, so "write tomorrow's top 3 at 6:30pm" became "write 's top 3" at 9 am. They now stay in the title and the time is kept.
 * Settings → notes → "doodles on the wall": turn the pressed doodles off everywhere (on by default).
