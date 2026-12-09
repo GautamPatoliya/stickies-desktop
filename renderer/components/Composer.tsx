@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { api, useNow } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { Clip, Pin } from '@/components/Pin';
+import { Sticker } from '@/components/Stickers';
+import { stickerFor, STICKERS, type StickerChoice } from '@shared/stickers';
 import { PaperPicker } from '@/components/PaperPicker';
 import { WhenPicker } from '@/components/When';
 import { randomLook } from '@shared/look';
@@ -30,6 +32,7 @@ interface Ctx {
 const ComposerCtx = createContext<Ctx>({ open: () => {}, isOpen: false, stuck: 0 });
 export const useComposer = () => useContext(ComposerCtx);
 
+const PICKABLE = STICKERS.filter((s) => s !== 'wish');
 const IDEAS = ['send the weekly report', 'reply to the client thread', 'book a room for the sync', 'update the project tracker', 'submit expense claims', 'follow up with the team'];
 const spring = { type: 'spring', stiffness: 380, damping: 32 } as const;
 
@@ -97,6 +100,8 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
   const [paper, setPaper] = useState<PaperKind>(editing?.paper ?? settings.defaultPaper);
   const [chosenColor, setChosenColor] = useState<NoteColor | null>(editing?.color ?? null);
   const [look, setLook] = useState(() => editing?.look ?? randomLook());
+  // undefined: chosen from the words as you write
+  const [stickerChoice, setStickerChoice] = useState<StickerChoice | undefined>(editing?.sticker ?? undefined);
   const [when, setWhen] = useState<When>(() =>
     editing
       ? whenFromDate(editing.dueAt ? new Date(editing.dueAt) : null, editing.repeat, editing.workOnly)
@@ -148,17 +153,20 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
         paper,
         color,
         look,
+        sticker: stickerChoice ?? null,
         workOnly: repeat.kind === 'interval' ? when.workOnly : editing.workOnly,
         // moved to a later time: it leaves the desk and waits again
         state: editing.state === 'due' && later ? 'waiting' : editing.state,
       });
     } else {
-      await api.createNote({ text: title, dueAt, repeat, paper, color, look, ...(touched && repeat.kind === 'interval' ? { workOnly: when.workOnly } : {}) });
+      await api.createNote({ text: title, dueAt, repeat, paper, color, look, ...(stickerChoice ? { sticker: stickerChoice } : {}), ...(touched && repeat.kind === 'interval' ? { workOnly: when.workOnly } : {}) });
     }
     onClose(true);
   };
 
   const fromButton = !!init.fromButton && !editing;
+  const autoSticker = stickerFor(title);
+  const shownSticker = stickerChoice === 'none' ? null : (stickerChoice ?? autoSticker);
   // The note flies out of the + button and back into it. Measured, not a shared-layout morph,
   // so it always ends fully on screen however fast you open and close.
   const noteRef = useRef<HTMLDivElement>(null);
@@ -214,7 +222,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
                 : { scale: 0.92, y: 16, opacity: 0, transition: { duration: 0.2 } }
             }
           >
-            <Paper paper={paper} color={color} look={look} className="big">
+            <Paper paper={paper} color={color} look={look} className="big" sticker={shownSticker} stickerSize={96}>
               <motion.div className="c-inner" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: fromButton ? 0.22 : 0.05, duration: 0.25 } }}>
                 <div className="c-kicker">{editing ? 'editing this note' : 'a new note'}</div>
                 <textarea
@@ -286,15 +294,15 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
               </AnimatePresence>
             </div>
           </section>
-          <section className="when-sec c-hold">
-            <div className="lbl">held by</div>
+          <section className="when-sec c-finish">
+            <div className="lbl">held by, and a sticker</div>
             <div className="hold-row" role="radiogroup" aria-label="held by">
               {HOLDS.map((h) => (
                 <button key={h} role="radio" aria-checked={look.hold === h} className={`hold-opt ${look.hold === h ? 'on' : ''}`} onClick={() => setLook({ ...look, hold: h })}>
                   <span className="hold-ico">
                     {h === 'tape' ? <i className="tape-ico" /> : h === 'pin' ? <Pin color={look.pinColor} x={50} size={20} /> : <Clip x={50} />}
                   </span>
-                  {h}
+                  <span className="hold-name">{h}</span>
                 </button>
               ))}
               <AnimatePresence initial={false}>
@@ -306,6 +314,20 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
                   </motion.div>
                 )}
               </AnimatePresence>
+            </div>
+            <div className="stk-row" role="radiogroup" aria-label="sticker">
+              <button role="radio" aria-checked={stickerChoice === undefined} className={`stk-opt auto ${stickerChoice === undefined ? 'on' : ''}`} onClick={() => setStickerChoice(undefined)} title="picked from what you write">
+                {autoSticker ? <Sticker name={autoSticker} size={27} /> : <span className="stk-auto-dot" />}
+                <span>auto</span>
+              </button>
+              {PICKABLE.map((n) => (
+                <button key={n} role="radio" aria-checked={stickerChoice === n} aria-label={n} title={n} className={`stk-opt ${stickerChoice === n ? 'on' : ''}`} onClick={() => setStickerChoice(n)}>
+                  <Sticker name={n} size={27} />
+                </button>
+              ))}
+              <button role="radio" aria-checked={stickerChoice === 'none'} aria-label="no sticker" className={`stk-opt none ${stickerChoice === 'none' ? 'on' : ''}`} onClick={() => setStickerChoice('none')} title="no sticker">
+                <svg viewBox="0 0 20 20" aria-hidden><circle cx="10" cy="10" r="7" /><path d="M5 15L15 5" /></svg>
+              </button>
             </div>
           </section>
           <footer className="c-foot">

@@ -103,7 +103,8 @@ kbd { font: 500 11px 'DM Sans', sans-serif; color: var(--muted); border: 1px sol
 .mac.fullscreen .rail { padding-top: 20px; }
 /* the rail (and its hover labels) sits above the page, including the lifted add bar */
 .rail { position: relative; z-index: 120; }
-.logo { color: var(--ink); text-decoration: none; width: 40px; height: 40px; background: var(--butter); border-radius: 6px; transform: rotate(-6deg); display: grid; place-items: center; font: 700 22px Caveat; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08); }
+.logo { text-decoration: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.logo:hover .stk { rotate: 4deg !important; scale: 1.08; }
 .rail .rail-btn { text-decoration: none; }
 /* the rail drags the window; everything you can click in it must opt out itself (a display:contents wrapper has no box, so its no-drag never applied) */
 .rail button, .rail a, .rail .logo { -webkit-app-region: no-drag; }
@@ -678,3 +679,59 @@ main.wall.festive { padding-top: 58px; }
 .mac main.wall.festive { padding-top: 64px; }
 .wall > .garland { top: 8px; left: 2%; width: 96%; }
 .mac .wall > .garland { top: 14px; }
+
+/* ---------------- stickers ---------------- */
+.stk { overflow: visible; filter: drop-shadow(0 1.5px 1px rgba(40, 25, 10, 0.22)) drop-shadow(0 6px 8px rgba(40, 25, 10, 0.12)); transition: rotate 0.35s var(--spring), scale 0.35s var(--spring), translate 0.35s var(--spring); }
+/* the white die-cut edge: the same drawing, thick and white, underneath */
+.stk-die, .stk-die * { fill: #fffdf9 !important; stroke: #fffdf9 !important; stroke-width: 13px !important; stroke-linejoin: round !important; stroke-linecap: round !important; opacity: 1 !important; animation: none !important; }
+.stk-steam { animation: stk-steam 2.8s ease-in-out infinite; }
+@keyframes stk-steam { 0%, 100% { opacity: 0.35; translate: 0 2px; } 50% { opacity: 1; translate: 0 -2px; } }
+.stk-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: stk-flame 1.6s ease-in-out infinite; }
+@keyframes stk-flame { 0%, 100% { scale: 1 1; rotate: -2deg; } 50% { scale: 0.92 1.06; rotate: 2deg; } }
+.stk-wave { transform-box: view-box; transform-origin: 24px 48px; animation: stk-wave 2.4s ease-in-out infinite; }
+@keyframes stk-wave { 0%, 60%, 100% { rotate: 0deg; } 70% { rotate: -16deg; } 80% { rotate: 8deg; } 90% { rotate: -10deg; } }
+.stk-z { animation: stk-z 3s ease-in-out infinite; }
+.stk-z.z2 { animation-delay: 0.8s; }
+@keyframes stk-z { 0%, 100% { opacity: 0; translate: 0 4px; } 40%, 60% { opacity: 1; translate: 0 0; } }
+.stk-twinkle { transform-box: fill-box; transform-origin: center; animation: stk-twinkle 2.2s ease-in-out infinite; }
+@keyframes stk-twinkle { 0%, 100% { scale: 0.8; } 50% { scale: 1.15; } }
+
+/* a sticker on a note: stuck over the bottom corner, lifts a little when you hover the note */
+.note-stk { position: absolute; z-index: 4; right: -14px; bottom: -16px; pointer-events: none; }
+.paper-wrap:hover .note-stk { scale: 1.06; translate: 1px -2px; }
+.c-note .note-stk { right: -26px; bottom: -26px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stk-steam, .stk-flame, .stk-wave, .stk-z, .stk-twinkle { animation: none; }
+}
+.stk-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.stk-opt { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; height: 40px; padding: 0 5px; border: 1.5px solid transparent; border-radius: 12px; background: transparent; font: 600 12.5px 'DM Sans'; color: var(--muted); transition: background 0.15s, border-color 0.15s, transform 0.2s var(--spring); }
+.stk-opt:hover { background: rgba(43, 38, 32, 0.05); transform: translateY(-1px) rotate(-3deg); }
+.stk-opt.on { border-color: var(--ink); background: #fff; color: var(--ink); }
+.stk-opt.auto { padding: 0 10px 0 5px; }
+.stk-opt.none { padding: 0 10px; }
+.stk-opt .stk { filter: drop-shadow(0 1px 1px rgba(40, 25, 10, 0.2)); }
+.stk-auto-dot { width: 22px; height: 22px; border-radius: 50%; border: 1.5px dashed var(--line); }
+
+/* the mascot and friends around the wall */
+.wall h1 { display: flex; align-items: center; gap: 10px; }
+.head-mascot { flex-shrink: 0; margin: -10px 0 -12px; cursor: default; }
+.head-mascot:hover { rotate: 4deg !important; scale: 1.08; }
+.wish-stk { margin-right: -4px; }
+.empty-hero { position: relative; }
+.eh-stk { position: absolute; right: -16px; top: -26px; }
+.vibe { display: flex; align-items: center; gap: 8px; }
+.vibe-stk { margin: -8px 0; }
+.nothing .stk { flex-shrink: 0; }
+.empty-doodle .stk { margin-bottom: 4px; }
+
+/* composer panel: compact so everything fits without scrolling */
+.c-panel .when-sec { gap: 7px; padding: 6px 0 9px; }
+.c-finish .hold-row { gap: 4px; }
+.c-finish .hold-opt { padding: 3px 10px 3px 4px; gap: 6px; font-size: 12.5px; border-radius: 10px; }
+.c-finish .hold-ico { width: 24px; height: 24px; }
+.stk-row { flex-wrap: nowrap; gap: 2px; }
+.stk-opt { min-width: 36px; height: 36px; padding: 0 3px; border-radius: 10px; }
+.stk-opt.auto { padding: 0 8px 0 3px; }
+.stk-opt.none svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.stk-opt.none { padding: 0 6px; }

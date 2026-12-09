@@ -2,6 +2,11 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Stickers, every day: notes get a hand-drawn sticker from what they say (water, coffee or chai, reading and docs, plans and goals, focus and deadlines, winding down). Pick another one or none in the composer; it appears on the note as you type.
+* Meet the mascot: a little sticky-note ghost. It sits by your greeting with a coffee in the morning, waves through the day and falls asleep after work. It's also the app's logo.
+* A candle lights up beside the line under Up Next in the last hour of work; at 11:11 an "11:11, make a wish" sticker shows up by the sun.
+* Empty Up Next, Habits and Crumpled each have a sticker of their own.
+* The composer is more compact: "held by" and the sticker share one row, so nothing scrolls.
 * The desk is calmer: the mug and pencil are gone, and the plant now lives in Habits, where it grows with your streak.
 * Notes that have waited a long time get a small handwritten aside ("still here when you're ready", "been up here a while. still needed?").
 * Empty lists say something that fits the time of day and what you've done.

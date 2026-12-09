@@ -1,5 +1,6 @@
 'use client';
 
+import { Sticker } from './Stickers';
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 
@@ -53,7 +54,7 @@ export function Shell({ view, onView, children }: { view: View; onView?: (v: Vie
   return (
     <div className={`app ${mac}`}>
       <nav className="rail drag">
-        <Link href="/" className="logo hand" aria-label="Stickies home">s</Link>
+        <Link href="/" className="logo" aria-label="Stickies home"><Sticker name="ghost" size={46} rotate={-6} /></Link>
         {item('wall', 'Wall')}
         {item('repeat', 'Habits')}
         {item('crumpled', 'Crumpled')}

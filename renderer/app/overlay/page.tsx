@@ -1,5 +1,6 @@
 'use client';
 
+import { stickerOf } from '@shared/stickers';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, type PanInfo } from 'motion/react';
@@ -314,7 +315,7 @@ function DeskNote({
           transition={breezy && !still ? { duration: 2.4, repeat: Infinity, repeatDelay: 11, ease: 'easeInOut' } : { duration: 0.3 }}
           style={{ originY: 0 }}
         >
-        <Paper paper={note.paper} color={note.color} look={note.look} tilt={false}>
+        <Paper paper={note.paper} color={note.color} look={note.look} tilt={false} sticker={stickerOf(note)} stickerSize={64}>
           <div className="k">
             <span className="live" /> NOW · {fmtTime(due).toUpperCase()}
             {active && <span className="keys">{snoozing ? '1–4 · esc' : 'd · s'}</span>}

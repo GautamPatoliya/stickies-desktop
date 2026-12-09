@@ -35,6 +35,7 @@ Test runs against throwaway data: `STICKIES_USER_DATA=/tmp/x electron .` (login 
 
 * Feeling first: paper, not app. Keep the v1.1 look: Caveat for handwriting, DM Sans for UI, soft shadows, no gradients, no glass, no decoration.
   * One exception, asked for by the owner: the full-screen composer sits on a frosted, grainy blur. The paper itself stays matte.
+  * Stickers (owner's direction): our own hand-drawn set in renderer/components/Stickers.tsx, ink outlines, flat warm fills, white die-cut edge. Each one is tied to meaning (a note's words or what you picked) or to the moment (the mascot by time of day, a candle after work, 11:11). Never piled in one spot, never cutesy copy. Don't copy other brands' characters.
 * Copy and examples are for office colleagues: work examples (reports, rooms, follow-ups), never personal ones.
 * Notes never steal focus; overlay is click-through except over a note.
 * Never duplicate Daybook's hourly/EOD reminders. Never write into Daybook's data.

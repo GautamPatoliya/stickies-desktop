@@ -186,3 +186,16 @@ test('snooze offers office-day choices that are still ahead', async () => {
   assert.deepEqual(late.map((p) => p.label), ['in 15 min', 'in an hour', 'tomorrow morning']);
   assert.equal(late[2].at.getHours() * 60 + late[2].at.getMinutes(), 10 * 60);
 });
+
+test('a note gets a sticker from its words, or the one picked, or none', async () => {
+  const { stickerFor, stickerOf } = await import('./stickers');
+  assert.equal(stickerFor('drink water'), 'water');
+  assert.equal(stickerFor('chai break at 4'), 'coffee');
+  assert.equal(stickerFor("write tomorrow's top 3"), 'plan');
+  assert.equal(stickerFor('submit the design review'), 'focus');
+  assert.equal(stickerFor('read the onboarding doc'), 'books');
+  assert.equal(stickerFor('reply to the client thread'), null);
+  assert.equal(stickerOf({ text: 'drink water', sticker: 'none' }), null);
+  assert.equal(stickerOf({ text: 'drink water', sticker: 'candle' }), 'candle');
+  assert.equal(stickerOf({ text: 'drink water', sticker: null }), 'water');
+});

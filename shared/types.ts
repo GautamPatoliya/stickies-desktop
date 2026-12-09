@@ -1,3 +1,4 @@
+import type { StickerChoice } from './stickers';
 export type Paper = 'sticky' | 'notebook' | 'grid' | 'kraft' | 'card';
 export type NoteColor = 'butter' | 'peach' | 'mint' | 'lilac' | 'sky' | 'pink';
 
@@ -47,6 +48,8 @@ export interface Note {
   doneAt: string | null;
   /** Days (YYYY-MM-DD) this repeating note was completed, newest last, capped. */
   doneDays: string[];
+  /** The sticker you picked; missing means one is chosen from the note's words. */
+  sticker?: StickerChoice | null;
   /** Dragged somewhere on the desktop: stays there (px from the overlay's top-left) until done. */
   pin: { x: number; y: number } | null;
 }
@@ -96,6 +99,7 @@ export interface NoteDraft {
   color?: NoteColor;
   /** keep the look the composer previewed, so the note on the wall is the one you wrote on */
   look?: NoteLook;
+  sticker?: StickerChoice | null;
 }
 
 export interface DaybookProfile {

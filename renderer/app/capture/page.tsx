@@ -1,5 +1,6 @@
 'use client';
 
+import { stickerFor } from '@shared/stickers';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { api } from '@/lib/api';
@@ -80,7 +81,7 @@ export default function Capture() {
           >
             {/* tape "slaps" on when stuck */}
             <motion.div animate={phase === 'stuck' ? { scale: [1, 1.04, 1] } : {}} transition={{ duration: 0.25 }}>
-              <Paper paper={paper} color={parsed?.color ?? 'butter'} look={look} tilt={false}>
+              <Paper paper={paper} color={parsed?.color ?? 'butter'} look={look} tilt={false} sticker={stickerFor(parsed?.title ?? '')}>
                 <textarea
                   ref={ta}
                   value={text}

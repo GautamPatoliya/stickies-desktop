@@ -18,6 +18,7 @@ export function createNote(draft: NoteDraft, s: Settings, now = new Date()): Not
     paper: draft.paper ?? s.defaultPaper,
     color: draft.color ?? guessColor(draft.text),
     look: draft.look ?? randomLook(),
+    ...(draft.sticker ? { sticker: draft.sticker } : {}),
     state: 'waiting',
     snoozeCount: 0,
     createdAt: now.toISOString(),

@@ -1,5 +1,7 @@
 'use client';
 
+import { stickerOf } from '@shared/stickers';
+import { mascotFor, Sticker } from '@/components/Stickers';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
@@ -93,7 +95,10 @@ export default function Wall() {
           <div className="head-l">
             <TearCalendar now={now} />
             <div>
-            <h1 className={writeIn ? 'write-in' : undefined}>{greeting(settings.name, now)}</h1>
+            <h1 className={writeIn ? 'write-in' : undefined}>
+              {greeting(settings.name, now)}
+              <Sticker name={mascotFor(now, settings.workEndMin)} size={52} rotate={-8} className="head-mascot" title="hi" />
+            </h1>
             <div className="sub">
               {todayCount} {todayCount === 1 ? 'thing' : 'things'} today · {doneToday} done ·{' '}
               {dueNow ? `${dueNow} waiting on your desk` : 'nothing overdue'}
@@ -101,6 +106,7 @@ export default function Wall() {
             </div>
           </div>
           <div className="head-r">
+            {now.getMinutes() === 11 && now.getHours() % 12 === 11 && <Sticker name="wish" size={64} rotate={-6} className="wish-stk" title="11:11, make a wish" />}
             <DayArc now={now} settings={settings} />
             <div className="streaks">
               {habits.map(({ n, d }) => (
@@ -121,8 +127,14 @@ export default function Wall() {
           <section className="board">
             <div>
               <div className="label">UP NEXT</div>
-              {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">nothing scheduled.<br />enjoy the quiet.</div>}
-              <div className="vibe">{vibeLine(now, settings, { dueNow, left: todayCount, done: doneToday })}</div>
+              {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">
+                  <Sticker name={mascotFor(now, settings.workEndMin)} size={70} rotate={6} className="eh-stk" />
+                  nothing scheduled.<br />enjoy the quiet.
+                </div>}
+              <div className="vibe">
+                {vibeLine(now, settings, { dueNow, left: todayCount, done: doneToday })}
+                {now.getHours() * 60 + now.getMinutes() >= settings.workEndMin - 60 && <Sticker name="candle" size={46} rotate={4} className="vibe-stk" title="winding down" />}
+              </div>
               <WeekSlip done={weekDone} habitDays={weekHabitDays} now={now} />
             </div>
             <div>
@@ -165,7 +177,7 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
   const big = mins >= 60 ? { n: `${Math.floor(mins / 60)}h`, u: mins % 60 ? `${mins % 60}m` : '' } : { n: String(mins), u: 'min' };
   return (
     <motion.div className="hero" key={note.id} initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
-      <Paper paper={note.paper} color={note.color} look={{ ...note.look, tilt: -2 }}>
+      <Paper paper={note.paper} color={note.color} look={{ ...note.look, tilt: -2 }} sticker={stickerOf(note)} stickerSize={84}>
         <h3 className="hand">{note.text}</h3>
         <div className="count">
           {note.state === 'due' ? 'now' : big.n}
@@ -253,7 +265,7 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
   return (
     <div className={`wn ${editing ? 'editing' : ''}`}>
       <span className="wn-hint">{editing ? 'enter to save · esc to cancel' : 'double-click to edit'}</span>
-      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : startEdit}>
+      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : startEdit} sticker={stickerOf(note)}>
         {note.state === 'waiting' && now.getTime() - new Date(note.createdAt).getTime() > 3 * 86_400_000 && <Curl />}
         <div className="tools">
           <button title="edit time, paper, color" aria-label="edit" onClick={() => open({ note })}>
@@ -334,7 +346,10 @@ function Habits({ notes, now, settings }: { notes: Note[]; now: Date; settings: 
         }
       />
       {notes.length === 0 ? (
-        <div className="nothing">no habits yet. one small one is plenty to start.</div>
+        <div className="nothing">
+          <Sticker name="water" size={54} rotate={-6} />
+          no habits yet. one small one is plenty to start.
+        </div>
       ) : (
         <motion.div className="habits" layout>
           <AnimatePresence>
@@ -378,7 +393,7 @@ function HabitCard({ note, now }: { note: Note; now: Date }) {
       exit={{ opacity: 0, y: 10, transition: { duration: 0.2 } }}
       transition={{ type: 'spring', stiffness: 300, damping: 22 }}
     >
-      <Paper paper={note.paper} color={note.color} look={note.look} className="habit" onDoubleClick={() => open({ note })}>
+      <Paper paper={note.paper} color={note.color} look={note.look} className="habit" onDoubleClick={() => open({ note })} sticker={stickerOf(note)}>
         <div className="tools">
           <button title="change it" aria-label="edit" onClick={() => open({ note })}>
             <svg viewBox="0 0 12 12"><path d="M7.8 2.4l1.8 1.8M2.5 9.5l.5-2.3 5.2-5.2 1.8 1.8L4.8 9z" /></svg>
@@ -425,12 +440,7 @@ function Crumpled({ notes }: { notes: Note[] }) {
       />
       {notes.length === 0 ? (
         <div className="empty-doodle">
-          <svg viewBox="0 0 120 90" aria-hidden>
-            <path d="M28 30h64l-7 52H35z" />
-            <path d="M22 30h76" />
-            <path d="M50 22h20" />
-            <path d="M47 42l2 30M60 42v30M73 42l-2 30" />
-          </svg>
+          <Sticker name="ghost-coffee" size={96} rotate={-4} />
           <span className="hand">nothing finished yet. the first one always feels good.</span>
         </div>
       ) : (
