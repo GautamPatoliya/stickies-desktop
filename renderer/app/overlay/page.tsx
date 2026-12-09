@@ -9,11 +9,14 @@ import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
 import { dayKey, streak } from '@shared/recur';
 import { Stamp } from '@/components/Stamp';
+import { Checklist, LinkChip, toggleItem } from '@/components/NoteExtras';
 import { play, preloadSounds, type PaperSound } from '@/lib/sound';
 import type { Note } from '@shared/types';
 
 type Leave = 'done' | 'snooze' | 'stamp';
 const MAX_VISIBLE = 3;
+/** notes due this close together land as one pile, not one pop-up each */
+const TOGETHER_MS = 5 * 60_000;
 const NOTE_W = 280;
 
 /** The transparent layer over the desktop. Only the notes catch the mouse. */
@@ -39,7 +42,25 @@ export default function Overlay() {
   const due = notes.filter((n) => n.state === 'due').sort((a, b) => +new Date(a.dueAt ?? 0) - +new Date(b.dueAt ?? 0));
   // presenting: nothing on screen at all, not even the tab
   const tucked = hold === 'presenting' || (!!hold && !peek);
-  const visible = tucked ? [] : due.slice(0, MAX_VISIBLE);
+  // notes that came due together land as one pile: one interruption, the rest underneath
+  const [spread, setSpread] = useState(false);
+  const loose = due.filter((n) => !n.pin);
+  const first = loose[0] ? +new Date(loose[0].dueAt ?? 0) : 0;
+  const together = loose.filter((n) => Math.abs(+new Date(n.dueAt ?? 0) - first) <= TOGETHER_MS);
+  const piled = !spread && together.length >= 2;
+  const under = piled ? together.slice(1) : [];
+  const shown = piled ? due.filter((n) => !under.includes(n)) : due;
+  const visible = tucked ? [] : shown.slice(0, MAX_VISIBLE);
+  // once a pile is gone, the next one piles up again
+  useEffect(() => {
+    if (loose.length === 0) setSpread(false);
+  }, [loose.length]);
+  // a note that was waiting underneath comes up from the pile, not from the top of the screen
+  const wasUnder = useRef<Set<string>>(new Set());
+  const fromPile = new Set(wasUnder.current);
+  useEffect(() => {
+    wasUnder.current = new Set(under.map((n) => n.id));
+  });
   const waited = due.filter((n) => n.dueAt && Date.now() - +new Date(n.dueAt) > 15 * 60_000).length;
   const side: 'left' | 'right' = settings?.arrive === 'top-left' ? 'left' : 'right';
 
@@ -117,10 +138,10 @@ export default function Overlay() {
         <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
           {/* one list for stacked and pinned notes: pinning must never unmount a note (that would play its exit) */}
           {visible.map((n, i) => (
-            <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} {...common} />
+            <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} pile={n === together[0] ? under : []} fromPile={fromPile.has(n.id)} onSpread={() => setSpread(true)} {...common} />
           ))}
         </AnimatePresence>
-        {!tucked && due.length > MAX_VISIBLE && <div className="more">+{due.length - MAX_VISIBLE} more on your wall</div>}
+        {!tucked && shown.length > MAX_VISIBLE && <div className="more">+{shown.length - MAX_VISIBLE} more on your wall</div>}
       </div>
       <AnimatePresence>
         {tucked && hold !== 'presenting' && due.length > 0 && (
@@ -161,9 +182,15 @@ function DeskNote({
   onRelease,
   onDrag,
   onPin,
+  pile,
+  fromPile,
+  onSpread,
 }: {
   note: Note;
   index: number;
+  pile: Note[];
+  fromPile: boolean;
+  onSpread: () => void;
   sound: (k: PaperSound) => void;
   side: 'left' | 'right';
   tucked: boolean;
@@ -219,7 +246,7 @@ function DeskNote({
   };
   // a soft slide as it lands (not for notes already pinned when the layer loads)
   useEffect(() => {
-    if (!note.pin && !tucked) sound('arrive');
+    if (!note.pin && !tucked && !fromPile) sound('arrive');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -285,8 +312,8 @@ function DeskNote({
       className={`pop${pin ? ' pinned' : ''}${active ? ' active' : ''}`}
       layout={!pin}
       style={{ x: dx, y: dy, originY: 0, ...(pin ? { left: pin.x, top: pin.y } : {}) }}
-      initial={note.pin ? false : { y: -180, x: 30 * away, rotate: -14 * away, opacity: 0 }}
-      animate={{ y: 0, x: 0, rotate: note.look.tilt, opacity: 1 }}
+      initial={note.pin ? false : fromPile ? { y: 10, x: 6 * away, rotate: note.look.tilt + 3 * away, opacity: 0.4, scale: 0.97 } : { y: -180, x: 30 * away, rotate: -14 * away, opacity: 0 }}
+      animate={{ y: 0, x: 0, rotate: note.look.tilt, opacity: 1, scale: 1 }}
       exit={exit}
       transition={{ type: 'spring', stiffness: 260, damping: 16, delay: note.pin ? 0 : index * 0.12 }}
       // peel: lifts a little under the finger, comes right off when dragged
@@ -315,6 +342,21 @@ function DeskNote({
           transition={breezy && !still ? { duration: 2.4, repeat: Infinity, repeatDelay: 11, ease: 'easeInOut' } : { duration: 0.3 }}
           style={{ originY: 0 }}
         >
+        <div className="pile-host">
+        {pile.length > 0 && (
+          <div className="pile" aria-hidden>
+            {pile.slice(0, 2).map((p, k) => (
+              <motion.div
+                key={p.id}
+                className={`pile-sheet p-${p.paper}`}
+                style={{ background: p.paper === 'sticky' ? `var(--${p.color})` : undefined }}
+                initial={{ opacity: 0, rotate: 0, x: 0, y: 0 }}
+                animate={{ opacity: 1, rotate: (k ? -4 : 3.5) * away, x: (k ? -5 : 6) * away, y: k ? 9 : 5 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.25 + k * 0.08 }}
+              />
+            ))}
+          </div>
+        )}
         <Paper paper={note.paper} color={note.color} look={note.look} tilt={false} sticker={stickerOf(note)} stickerSize={64}>
           <div className="k">
             <span className="live" /> NOW · {fmtTime(due).toUpperCase()}
@@ -330,6 +372,12 @@ function DeskNote({
               {note.text}
             </motion.span>
           </h3>
+          {(note.link || (note.items?.length ?? 0) > 0) && (
+            <div className="extras">
+              {note.link && <LinkChip url={note.link} />}
+              {(note.items?.length ?? 0) > 0 && <Checklist items={note.items!} max={5} onToggle={(i) => toggleItem(note, i) && setTimeout(done, 400)} />}
+            </div>
+          )}
           {habit && days > 1 && !stamped && <p>{days} days in a row. nice.</p>}
           {stamped && (
             <div className="pressed">
@@ -359,6 +407,12 @@ function DeskNote({
             )}
           </AnimatePresence>
         </Paper>
+        </div>
+        {pile.length > 0 && (
+          <button className="pile-more" onPointerDown={(e) => e.stopPropagation()} onClick={onSpread}>
+            +{pile.length} underneath · <u>spread out</u>
+          </button>
+        )}
         </motion.div>
       </motion.div>
     </motion.div>

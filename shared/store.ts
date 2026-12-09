@@ -3,6 +3,7 @@ import path from 'node:path';
 import { COLORS, DEFAULT_SETTINGS, HOLDS, PAPERS, type Note, type NoteLook, type Settings } from './types';
 import { legacyHold, randomLook } from './look';
 import { STICKERS } from './stickers';
+import { normalizeItems, safeLink } from './extras';
 
 interface NotesFile {
   version: 1;
@@ -70,6 +71,8 @@ export function normalizeNote(n: Note): Note {
     doneAt: n.doneAt ?? null,
     doneDays: Array.isArray(n.doneDays) ? n.doneDays : [],
     pin: n.pin && typeof n.pin.x === 'number' && typeof n.pin.y === 'number' ? n.pin : null,
+    link: safeLink(n.link),
+    items: normalizeItems(n.items),
     sticker: n.sticker === 'none' || (n.sticker && (STICKERS as readonly string[]).includes(n.sticker)) ? n.sticker : null,
   };
 }

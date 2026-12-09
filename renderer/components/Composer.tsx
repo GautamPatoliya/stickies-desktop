@@ -11,6 +11,8 @@ import { PaperPicker } from '@/components/PaperPicker';
 import { WhenPicker } from '@/components/When';
 import { randomLook } from '@shared/look';
 import { parseInput, pickColor } from '@shared/parse';
+import { joinNote, linkLabel, splitNote } from '@shared/extras';
+import { LinkChip } from '@/components/NoteExtras';
 import { COLORS, HOLDS, PIN_COLORS, type Note, type NoteColor, type Paper as PaperKind, type Repeat, type Settings } from '@shared/types';
 import { EMPTY_WHEN, describe, dueFrom, isPast, whenFromDate, type When } from '@shared/when';
 
@@ -102,7 +104,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
   // while it animates away, clicks go straight through to the wall
   const present = useIsPresent();
   const ta = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(editing?.text ?? '');
+  const [text, setText] = useState(editing ? joinNote(editing) : '');
   const [paper, setPaper] = useState<PaperKind>(editing?.paper ?? settings.defaultPaper);
   const [chosenColor, setChosenColor] = useState<NoteColor | null>(editing?.color ?? null);
   const [look, setLook] = useState(() => editing?.look ?? randomLook());
@@ -119,11 +121,13 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
   const [touched, setTouched] = useState(!!editing || !!init.repeat);
 
   // an edited note keeps its words exactly; a new one has its time phrases read out
-  const parsed = useMemo(() => (!editing && text.trim() ? parseInput(text) : null), [text, editing]);
+  // a link and "- steps" are split out first; times are read from the words that are left
+  const split = useMemo(() => splitNote(text), [text]);
+  const parsed = useMemo(() => (!editing && split.body ? parseInput(split.body) : null), [split.body, editing]);
   const color = chosenColor ?? pickColor(text, recent);
   const repeat: Repeat = touched ? when.repeat : (parsed?.repeat ?? { kind: 'none' });
   const past = touched && isPast(when, now);
-  const title = editing ? text.trim() : parsed?.title || text.trim();
+  const title = (editing ? split.body : parsed?.title || split.body) || (split.link ? linkLabel(split.link) : '') || (split.items.length ? 'checklist' : '');
   const summary = touched ? describe(when, now) : parsed && (parsed.dueAt || parsed.repeat.kind !== 'none') ? parsed.summary : null;
 
   useEffect(() => {
@@ -160,12 +164,14 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
         color,
         look,
         sticker: stickerChoice ?? null,
+        link: split.link,
+        items: split.items,
         workOnly: repeat.kind === 'interval' ? when.workOnly : editing.workOnly,
         // moved to a later time: it leaves the desk and waits again
         state: editing.state === 'due' && later ? 'waiting' : editing.state,
       });
     } else {
-      await api.createNote({ text: title, dueAt, repeat, paper, color, look, ...(stickerChoice ? { sticker: stickerChoice } : {}), ...(touched && repeat.kind === 'interval' ? { workOnly: when.workOnly } : {}) });
+      await api.createNote({ text: title, dueAt, repeat, paper, color, look, link: split.link, items: split.items, ...(stickerChoice ? { sticker: stickerChoice } : {}), ...(touched && repeat.kind === 'interval' ? { workOnly: when.workOnly } : {}) });
     }
     onClose(true);
   };
@@ -246,6 +252,12 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
                     }
                   }}
                 />
+                {(split.link || split.items.length > 0) && (
+                  <div className="c-extras">
+                    {split.link && <LinkChip url={split.link} still />}
+                    {split.items.length > 0 && <span className="c-steps hand">{split.items.length === 1 ? '1 step' : `${split.items.length} steps`} to tick off</span>}
+                  </div>
+                )}
                 <div className={`c-when ${summary ? 'set' : ''} ${past ? 'past' : ''}`}>
                   <svg viewBox="0 0 30 14" aria-hidden>
                     <path d="M2 9c6-5 14-6 24-2m0 0l-4-4m4 4l-5 2" />

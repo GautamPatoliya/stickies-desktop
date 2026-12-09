@@ -1,3 +1,4 @@
+import { normalizeItems, safeLink } from './extras';
 import { randomLook } from './look';
 import { guessColor } from './parse';
 import { dayKey, isWorkTime, nextOccurrence } from './recur';
@@ -19,6 +20,8 @@ export function createNote(draft: NoteDraft, s: Settings, now = new Date()): Not
     color: draft.color ?? guessColor(draft.text),
     look: draft.look ?? randomLook(),
     ...(draft.sticker ? { sticker: draft.sticker } : {}),
+    ...(safeLink(draft.link) ? { link: safeLink(draft.link) } : {}),
+    ...(draft.items?.length ? { items: normalizeItems(draft.items) } : {}),
     state: 'waiting',
     snoozeCount: 0,
     createdAt: now.toISOString(),
@@ -34,7 +37,9 @@ export function completeNote(n: Note, s: Settings, now = new Date()): Note {
   if (n.repeat.kind !== 'none') {
     const anchor = n.dueAt ? new Date(n.dueAt) : now;
     const next = nextOccurrence(n.repeat, anchor, now, s, n.workOnly);
-    return { ...n, state: 'waiting', dueAt: next ? next.toISOString() : null, snoozeCount: 0, doneDays, pin: null };
+    // a repeating checklist starts fresh each time
+    const items = n.items?.map((i) => ({ ...i, done: false }));
+    return { ...n, state: 'waiting', dueAt: next ? next.toISOString() : null, snoozeCount: 0, doneDays, pin: null, ...(items ? { items } : {}) };
   }
   return { ...n, state: 'done', doneAt: now.toISOString(), doneDays, pin: null };
 }

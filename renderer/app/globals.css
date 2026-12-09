@@ -772,3 +772,58 @@ main.wall { position: relative; isolation: isolate; }
 .settings .scol:nth-child(2) .card:nth-child(2)::before { left: 22%; transform: rotate(-4deg); }
 .gap-doodles { animation: gd-layer-in 0.4s ease both; }
 @keyframes gd-layer-in { from { opacity: 0; } }
+
+/* ---------------- a note's link and checklist ---------------- */
+.extras { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0 2px; position: relative; z-index: 2; }
+.link-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 9px 4px 7px; border: 1px solid rgba(43, 38, 32, 0.14); border-radius: 999px; background: rgba(255, 255, 255, 0.55); color: var(--ink); font: 500 12px 'DM Sans'; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.2s var(--spring); }
+.link-chip:hover { background: #fff; border-color: rgba(43, 38, 32, 0.3); transform: translateY(-1px); }
+.link-chip.still { cursor: default; }
+.link-chip.still:hover { transform: none; background: rgba(255, 255, 255, 0.55); }
+.link-chip svg { width: 13px; height: 13px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.link-chip .lk-go { width: 10px; height: 10px; opacity: 0.55; margin-left: 1px; }
+.checklist { display: flex; flex-direction: column; gap: 3px; width: 100%; position: relative; }
+.ck { display: flex; align-items: flex-start; gap: 8px; padding: 2px 4px 2px 0; margin-left: -2px; border: 0; background: none; text-align: left; color: var(--ink); font: 700 18px/1.15 Caveat; cursor: pointer; border-radius: 6px; }
+.ck:disabled { cursor: default; }
+.ck .box { flex-shrink: 0; width: 15px; height: 15px; margin-top: 3px; border: 1.6px solid rgba(43, 38, 32, 0.7); border-radius: 4px 3px 5px 3px; display: grid; place-items: center; transform: rotate(-3deg); transition: background 0.15s; }
+.ck:not(:disabled):hover .box { background: rgba(255, 255, 255, 0.6); }
+.ck .box svg { width: 13px; height: 13px; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.ck .tx { position: relative; overflow-wrap: anywhere; transition: color 0.2s; }
+.ck .tx::after { content: ''; position: absolute; left: -2px; right: -2px; top: 55%; height: 1.6px; background: rgba(43, 38, 32, 0.6); border-radius: 2px; transform: scaleX(0) rotate(-1deg); transform-origin: left; transition: transform 0.3s var(--spring); }
+.ck.on .tx { color: rgba(43, 38, 32, 0.5); }
+.ck.on .tx::after { transform: scaleX(1) rotate(-1deg); }
+.ck-more, .ck-count { font: 500 11.5px 'DM Sans'; color: var(--muted); }
+.ck-count { margin-top: 2px; }
+.overlay .ck { font-size: 17px; }
+.c-extras { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; }
+.c-steps { font-size: 19px; color: rgba(43, 38, 32, 0.6); }
+.link-chip .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* notes due together: one pile on the desktop */
+.pile { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.pile-sheet { position: absolute; inset: 0; border-radius: 3px; background: #fbf8f1; box-shadow: 0 1px 2px rgba(60, 40, 10, 0.12), 0 8px 18px -10px rgba(60, 40, 10, 0.35); }
+.pile-sheet.p-kraft { background: #c9a97c; }
+.pile-sheet.p-grid, .pile-sheet.p-notebook, .pile-sheet.p-card { background: #fffdf8; }
+.pop { isolation: isolate; }
+.pile-more { display: block; margin: 12px auto 0; padding: 5px 12px; border: 0; border-radius: 999px; background: rgba(255, 253, 248, 0.94); box-shadow: 0 2px 8px -2px rgba(40, 25, 10, 0.25); color: var(--ink); font: 500 12px 'DM Sans'; cursor: pointer; }
+.pile-more u { text-decoration-color: rgba(43, 38, 32, 0.35); text-underline-offset: 2px; }
+.pile-more:hover { background: #fff; }
+.pile-host { position: relative; isolation: isolate; }
+
+/* copy / save a note as a picture */
+.tools .share { position: relative; display: inline-flex; }
+.tools .share svg rect, .tools .share svg circle { fill: none; }
+.wn.sharing .tools { opacity: 1; }
+.share-menu { position: absolute; top: 30px; right: -6px; z-index: 20; display: flex; flex-direction: column; min-width: 158px; padding: 5px; border-radius: 12px; background: #fffdf8; border: 1px solid var(--line); box-shadow: 0 14px 30px -14px rgba(43, 38, 32, 0.45); }
+.tools .share-menu button { width: auto; height: auto; border: 0; border-radius: 8px; padding: 7px 10px; background: transparent; color: var(--ink); font: 500 12.5px 'DM Sans'; text-align: left; white-space: nowrap; display: block; }
+.tools .share-menu button:hover { background: rgba(43, 38, 32, 0.06); color: var(--ink); }
+.wn { position: relative; }
+.wn-flash { position: absolute; z-index: 6; left: 50%; top: -30px; translate: -50% 0; padding: 3px 10px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 17px; white-space: nowrap; pointer-events: none; }
+/* while the picture is taken: just the paper */
+.wn.snapping .tools, .wn.snapping .wn-hint, .wn.snapping .wn-flash, .wn.snapping .margin-note { opacity: 0 !important; transition: none !important; }
+.wn.snapping .paper-wrap { transform: none !important; }
+
+/* settings: backup and restore */
+.restore-ask { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 4px 0 2px; padding: 12px 14px; border-radius: 12px; background: rgba(250, 226, 140, 0.35); border: 1px dashed rgba(43, 38, 32, 0.22); }
+.restore-ask p { margin: 0; font: 500 13px/1.4 'DM Sans'; color: var(--ink); }
+.restore-ask div { display: flex; gap: 8px; flex-shrink: 0; }
+.backup-msg { margin: 6px 0 0; font: 500 12.5px 'DM Sans'; color: var(--muted); overflow-wrap: anywhere; }

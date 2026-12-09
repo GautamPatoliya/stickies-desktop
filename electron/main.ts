@@ -9,6 +9,7 @@ import { startScheduler } from './scheduler';
 import { watchPresence } from './presence';
 import { holdFor, type HoldReason, type PresenceSignals } from '../shared/hold';
 import { readDaybookProfile } from './daybook';
+import { registerExtras } from './extras';
 import { checkForUpdates, getUpdateState, installUpdate, setupUpdater } from './updater';
 import { hasRendererExport, rendererOutDir, startStaticServer, UI_PORT } from './static-server';
 
@@ -256,6 +257,7 @@ function registerIpc() {
   ipcMain.handle('updates:state', () => getUpdateState());
   ipcMain.handle('updates:check', () => checkForUpdates().then(getUpdateState));
   ipcMain.handle('updates:install', () => installUpdate());
+  registerExtras(() => state);
 }
 
 function applyLoginItem() {

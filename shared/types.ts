@@ -1,4 +1,5 @@
 import type { StickerChoice } from './stickers';
+import type { CheckItem } from './extras';
 export type Paper = 'sticky' | 'notebook' | 'grid' | 'kraft' | 'card';
 export type NoteColor = 'butter' | 'peach' | 'mint' | 'lilac' | 'sky' | 'pink';
 
@@ -52,6 +53,10 @@ export interface Note {
   sticker?: StickerChoice | null;
   /** Dragged somewhere on the desktop: stays there (px from the overlay's top-left) until done. */
   pin: { x: number; y: number } | null;
+  /** a web link the note is about; opens from the note */
+  link?: string | null;
+  /** a small checklist; ticking the last one finishes the note */
+  items?: CheckItem[];
 }
 
 export interface Settings {
@@ -103,6 +108,8 @@ export interface NoteDraft {
   /** keep the look the composer previewed, so the note on the wall is the one you wrote on */
   look?: NoteLook;
   sticker?: StickerChoice | null;
+  link?: string | null;
+  items?: CheckItem[];
 }
 
 export interface DaybookProfile {

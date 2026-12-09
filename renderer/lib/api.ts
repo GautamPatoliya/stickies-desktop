@@ -11,6 +11,8 @@ type Bridge = {
   on: (channel: string, listener: (...args: unknown[]) => void) => () => void;
 };
 
+export type PickResult = { ok: boolean; canceled?: boolean; reason?: string; notes?: number; total?: number; current?: number; exportedAt?: string };
+export type SaveResult = { ok: boolean; canceled?: boolean; path?: string; notes?: number; mock?: boolean };
 export type AppInfo = { version: string; shortcutOk: boolean; platform: string };
 export type UpdateInfo = UpdateState & { version?: string; canInstallInPlace?: boolean };
 
@@ -35,6 +37,8 @@ function mockBridge(): Bridge {
     { text: 'submit expense claims', dueAt: at(60 * 60), repeat: { kind: 'none' }, paper: 'kraft' },
     { text: 'quarterly goals check-in', dueAt: at(60 * 90), repeat: { kind: 'none' }, paper: 'card' },
     { text: 'tidy up the onboarding doc', dueAt: null, repeat: { kind: 'none' }, paper: 'sticky' },
+    { text: 'review the checkout PR', dueAt: at(75), repeat: { kind: 'none' }, color: 'sky', link: 'https://github.com/acme/shop/pull/482' },
+    { text: 'release prep', dueAt: at(60 * 26), repeat: { kind: 'none' }, paper: 'notebook', items: [{ text: 'tag the build', done: true }, { text: 'update the changelog', done: false }, { text: 'tell the team', done: false }] },
   ];
   let notes: Note[] = seed.map((d) => createNote(d, settings));
   // a few days of history so the habits screen has stamps to show (mock only)
@@ -42,7 +46,9 @@ function mockBridge(): Bridge {
   notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneDays: [ago(5), ago(3), ago(2), ago(1)] } : n.text.startsWith('write tomorrow') ? { ...n, doneDays: [ago(6)] } : n.text.startsWith('reply to the client') ? { ...n, createdAt: new Date(now - 4 * 86_400_000).toISOString() } : n.text.startsWith('tidy up') ? { ...n, createdAt: new Date(now - 6 * 86_400_000).toISOString() } : n));
   // ?due=N previews N notes already on the desktop (mock only)
   const demoDue = Number(new URLSearchParams(location.search).get('due') ?? 0);
-  notes = notes.map((n, i) => (i < demoDue ? { ...n, state: 'due' as const, dueAt: at(-i * 20) } : n));
+  // &gap=M sets the minutes between them (default 20); a small gap previews a pile
+  const gap = Number(new URLSearchParams(location.search).get('gap') ?? 20);
+  notes = notes.map((n, i) => (i < demoDue ? { ...n, state: 'due' as const, dueAt: at(-i * gap) } : n));
   const subs: Record<string, ((...a: unknown[]) => void)[]> = {};
   const emit = (ch: string, p: unknown) => (subs[ch] ?? []).forEach((f) => f(p));
   const setNotes = (n: Note[]) => {
@@ -74,6 +80,21 @@ function mockBridge(): Bridge {
     'app:info': () => ({ version: '0.1.0', shortcutOk: true, platform: 'browser' }),
     'updates:state': () => ({ status: 'none', version: '0.1.0', canInstallInPlace: true }),
     'updates:check': () => ({ status: 'none', version: '0.1.0', canInstallInPlace: true }),
+    'app:openLink': (url: string) => {
+      window.open(url, '_blank', 'noopener');
+      return true;
+    },
+    // a browser can't photograph its own page: the real app does this from the window
+    'note:image': () => ({ ok: false, mock: true }),
+    'data:export': () => {
+      const blob = new Blob([JSON.stringify({ app: 'stickies', version: 1, exportedAt: new Date().toISOString(), notes, settings }, null, 2)], { type: 'application/json' });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'Stickies backup.json' });
+      a.click();
+      return { ok: true, path: 'Downloads', notes: notes.length };
+    },
+    'data:pick': () => ({ ok: true, notes: 12, total: 15, exportedAt: new Date(now - 6 * 86_400_000).toISOString(), current: notes.filter((n) => n.state !== 'done').length }),
+    'data:restore': () => ({ ok: true, notes: notes.length }),
+    'data:cancel': () => undefined,
   };
   return {
     platform: 'browser',
@@ -118,6 +139,12 @@ export const api = {
   updateState: () => call<UpdateInfo>('updates:state'),
   checkUpdates: () => call<UpdateInfo>('updates:check'),
   installUpdate: () => call('updates:install'),
+  openLink: (url: string) => call<boolean>('app:openLink', url),
+  noteImage: (rect: { x: number; y: number; width: number; height: number }, mode: 'copy' | 'save', name: string) => call<SaveResult>('note:image', { rect, mode, name }),
+  exportData: () => call<SaveResult>('data:export'),
+  pickBackup: () => call<PickResult>('data:pick'),
+  restoreBackup: () => call<SaveResult>('data:restore'),
+  cancelRestore: () => call('data:cancel'),
   on: (ch: string, fn: (...a: unknown[]) => void) => bridge().on(ch, fn),
 };
 

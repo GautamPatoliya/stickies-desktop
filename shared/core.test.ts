@@ -217,3 +217,30 @@ test("possessive day words stay in the title: tomorrow's top 3 at 6:30pm", () =>
   assert.equal(parseInput("share today's update at 6pm", now).title, "share today's update");
   assert.equal(parseInput('send the report tomorrow', now).dueAt?.getDate(), 10);
 });
+
+test('a note keeps one web link and a checklist, split from what you type', async () => {
+  const { splitNote, joinNote, safeLink, linkLabel } = await import('./extras');
+  const a = splitNote('review https://github.com/acme/app/pull/12 at 3pm');
+  assert.equal(a.body, 'review at 3pm');
+  assert.equal(a.link, 'https://github.com/acme/app/pull/12');
+  assert.equal(linkLabel(a.link!), 'github.com/acme/app/pull/12');
+  assert.equal(splitNote('read www.example.com/doc.').link, 'https://www.example.com/doc');
+  assert.equal(safeLink('javascript:alert(1)'), null);
+  assert.equal(safeLink('file:///etc/passwd'), null);
+  const b = splitNote('release prep friday 4pm\n- tag the build\n- [x] update changelog\n[ ] tell the team');
+  assert.equal(b.body, 'release prep friday 4pm');
+  assert.deepEqual(b.items, [
+    { text: 'tag the build', done: false },
+    { text: 'update changelog', done: true },
+    { text: 'tell the team', done: false },
+  ]);
+  assert.equal(joinNote({ text: 'release prep', link: null, items: b.items }), 'release prep\n- tag the build\n- [x] update changelog\n- tell the team');
+});
+
+test('a repeating checklist starts fresh after it is done', async () => {
+  const { createNote, completeNote } = await import('./notes');
+  const { DEFAULT_SETTINGS } = await import('./types');
+  const n = createNote({ text: 'monday setup', dueAt: new Date().toISOString(), repeat: { kind: 'daily' }, items: [{ text: 'a', done: true }] }, DEFAULT_SETTINGS);
+  assert.equal(completeNote(n, DEFAULT_SETTINGS).items?.[0].done, false);
+  assert.equal(createNote({ text: 'x', dueAt: null, repeat: { kind: 'none' }, link: 'javascript:alert(1)' }, DEFAULT_SETTINGS).link, undefined);
+});

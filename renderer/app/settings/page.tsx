@@ -10,6 +10,7 @@ import {
   useSettings,
   type AppInfo,
   type UpdateInfo,
+  type PickResult,
 } from "@/lib/api";
 import { Shell } from "@/components/Shell";
 import { GapDoodles } from "@/components/Doodles";
@@ -416,6 +417,8 @@ export default function SettingsPage() {
               </Row>
             </Card>
 
+            <Backup />
+
             <Card title="system" sub="the boring but important bits">
               <Row k="start with my computer">
                 <Toggle
@@ -454,6 +457,61 @@ export default function SettingsPage() {
         </div>
       </main>
     </Shell>
+  );
+}
+
+/** Save every note to one file, and bring them back on a new laptop. */
+function Backup() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pick, setPick] = useState<PickResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const day = (iso?: string) =>
+    iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "an old backup";
+  const plural = (n = 0) => `${n} note${n === 1 ? "" : "s"}`;
+  const save = async () => {
+    setMsg(null);
+    const r = await api.exportData();
+    if (r?.ok) setMsg(`saved ${plural(r.notes)}${r.path ? ` to ${r.path.split(/[\\/]/).pop()}` : ""}`);
+    else if (!r?.canceled) setMsg("couldn’t save the backup. try another folder?");
+  };
+  const open = async () => {
+    setMsg(null);
+    const r = await api.pickBackup();
+    if (r?.ok) setPick(r);
+    else if (!r?.canceled) setMsg(r?.reason ?? "that file isn’t a stickies backup");
+  };
+  const restore = async () => {
+    setBusy(true);
+    const r = await api.restoreBackup();
+    setBusy(false);
+    setPick(null);
+    setMsg(r?.ok ? `restored ${plural(r.notes)}. your old wall is kept in a safety copy` : "couldn’t restore that backup");
+  };
+  const keep = () => {
+    void api.cancelRestore();
+    setPick(null);
+  };
+  return (
+    <Card title="your notes" sub="one file, for a new laptop or just in case">
+      <Row k="save a backup" sub="every note and setting, in one file">
+        <button className="btn" onClick={() => void save()}>save backup…</button>
+      </Row>
+      <Row k="restore from a backup" sub="replaces what’s on your wall now">
+        <button className="btn" onClick={() => void open()} disabled={!!pick}>choose file…</button>
+      </Row>
+      {pick && (
+        <motion.div className="restore-ask" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
+          <p>
+            swap your {plural(pick.current)} for the {plural(pick.notes)} from {day(pick.exportedAt)}?
+          </p>
+          <div>
+            <button className="btn" onClick={keep} disabled={busy}>keep mine</button>
+            <button className="btn p" onClick={() => void restore()} disabled={busy}>{busy ? "restoring…" : "replace"}</button>
+          </div>
+        </motion.div>
+      )}
+      {msg && <p className="backup-msg">{msg}</p>}
+    </Card>
   );
 }
 
