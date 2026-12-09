@@ -46,12 +46,10 @@ export function Shell({ view, onView, children }: { view: View; onView?: (v: Vie
   return (
     <div className={`app ${mac}`}>
       <nav className="rail drag">
-        <div className="logo hand">s</div>
-        <div className="nodrag" style={{ display: 'contents' }}>
-          {item('wall', 'Wall')}
-          {item('repeat', 'Habits')}
-          {item('crumpled', 'Crumpled')}
-        </div>
+        <Link href="/" className="logo hand" aria-label="Stickies home">s</Link>
+        {item('wall', 'Wall')}
+        {item('repeat', 'Habits')}
+        {item('crumpled', 'Crumpled')}
         <div className="sp" />
         <Link href="/settings/" className={`rail-btn nodrag${view === 'settings' ? ' on' : ''}`} data-t="Settings" aria-label="Settings">
           {I.settings}
