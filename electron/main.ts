@@ -59,7 +59,7 @@ function openWall(r?: string) {
     minHeight: 680,
     show: false,
     title: 'Stickies',
-    backgroundColor: '#f4efe6',
+    backgroundColor: '#faf7f1',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: true,
     icon: asset(process.platform === 'darwin' ? 'app-icon.png' : 'app-icon-win.png'),

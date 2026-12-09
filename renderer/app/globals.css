@@ -1,6 +1,6 @@
 /* Stickies: visual language from reminders-app/home-v1.1.html (approved prototype). */
 :root {
-  --paper: #f4efe6;
+  --paper: #faf7f1;
   --ink: #2b2620;
   --muted: #6f675b;
   --line: #e3dacb;
@@ -18,7 +18,7 @@ html, body { height: 100%; }
 body {
   font-family: 'DM Sans', system-ui, sans-serif;
   color: var(--ink);
-  background: radial-gradient(rgba(120, 100, 70, 0.09) 1px, transparent 1px) 0 0 / 18px 18px, var(--paper);
+  background: radial-gradient(rgba(120, 100, 70, 0.08) 1px, transparent 1px) 0 0 / 18px 18px, var(--paper);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -98,7 +98,7 @@ kbd { font: 500 11px 'DM Sans', sans-serif; color: var(--muted); border: 1px sol
 
 /* ---------------- wall ---------------- */
 .app { height: 100vh; display: grid; grid-template-columns: 76px 1fr; }
-.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; background: rgba(255, 255, 255, 0.35); }
+.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; background: #fffdfa; }
 .mac .rail { padding-top: 34px; }
 .mac.fullscreen .rail { padding-top: 14px; }
 /* the rail (and its hover labels) sits above the page, including the lifted add bar */
@@ -818,17 +818,17 @@ main.wall { position: relative; isolation: isolate; }
 .pic-x { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; }
 .pic-x:hover { background: rgba(43, 38, 32, 0.07); }
 .pic-x svg { width: 12px; height: 12px; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; }
-.pic-stage { flex: 1; min-height: 260px; display: grid; place-items: center; padding: 14px; border-radius: 12px; overflow: auto; background: #efe8dc; }
+.pic-stage { flex: 1; min-height: 260px; display: grid; place-items: center; padding: 14px; border-radius: 12px; overflow: auto; background: #f3eee5; }
 .pic-stage.clear { background: repeating-conic-gradient(#f1ece3 0 25%, #faf7f1 0 50%) 0 0 / 16px 16px; }
 .pic-stage img { display: block; max-width: 100%; max-height: calc(100vh - 230px); width: auto; height: auto; object-fit: contain; border-radius: 6px; }
 .pic-stage.wall img { box-shadow: 0 1px 2px rgba(43, 38, 32, 0.12), 0 10px 24px -14px rgba(43, 38, 32, 0.4); }
 .pic-wait { font-size: 22px; color: var(--muted); }
 .pic-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .pic-acts { display: flex; gap: 8px; }
-.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(43, 38, 32, 0.06); }
-.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; font: 500 12.5px 'DM Sans'; color: var(--muted); transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease; }
-.seg button:not(.on):hover { color: var(--ink); }
-.seg button.on { color: var(--ink); background: #fff; box-shadow: 0 1px 3px rgba(43, 38, 32, 0.16); }
+.pic-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(43, 38, 32, 0.06); }
+.pic-seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 999px; font: 500 12.5px 'DM Sans'; color: var(--muted); transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease; }
+.pic-seg button:not(.on):hover { color: var(--ink); }
+.pic-seg button.on { color: var(--ink); background: #fff; box-shadow: 0 1px 3px rgba(43, 38, 32, 0.16); }
 .pic-said { position: absolute; left: 50%; bottom: calc(100% + 12px); translate: -50% 0; padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--paper); font: 500 12.5px 'DM Sans'; white-space: nowrap; }
 .pic-size { margin-top: 8px; font: 500 11px 'DM Sans'; color: var(--muted); text-align: right; }
 

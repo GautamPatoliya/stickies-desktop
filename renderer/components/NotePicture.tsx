@@ -86,7 +86,7 @@ export function NotePicture({ note, onClose }: { note: Note; onClose: () => void
           )}
         </div>
         <div className="pic-foot">
-          <div className="seg" role="radiogroup" aria-label="background">
+          <div className="pic-seg" role="radiogroup" aria-label="background">
             {(['wall', 'clear'] as const).map((b) => (
               <button key={b} role="radio" aria-checked={backdrop === b} className={backdrop === b ? 'on' : ''} onClick={() => setBackdrop(b)}>
                 {b === 'wall' ? 'on the wall' : 'just the note'}

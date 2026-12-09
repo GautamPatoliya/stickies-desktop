@@ -24,7 +24,7 @@ export type Backdrop = 'wall' | 'clear';
 
 const INK = '#2b2620';
 const MUTED = '#6f675b';
-const WALL = '#f4efe6';
+const WALL = '#faf7f1';
 const COLOR: Record<NoteColor, string> = { butter: '#ffe98a', peach: '#ffc9a8', mint: '#bdf0cf', lilac: '#d9c8ff', sky: '#bfe3ff', pink: '#ffc2dc' };
 const PAPER_BG = { notebook: '#fdfcf7', grid: '#fbfbf6', kraft: '#d9bf96', card: '#fffefb' } as const;
 
