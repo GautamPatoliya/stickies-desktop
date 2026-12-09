@@ -6,13 +6,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { api, fmtTime, relative, useNotes, useNow, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { Shell, VIEW_HASH, viewFromHash, type View } from '@/components/Shell';
-import { parseInput } from '@shared/parse';
+import { parseInput, pickColor } from '@shared/parse';
 import { dayKey, streak } from '@shared/recur';
-import { type Note, type Paper as PaperKind, type Settings } from '@shared/types';
+import { COLORS, type NoteColor, type Note, type Paper as PaperKind, type Settings } from '@shared/types';
 import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
 import { Stamp } from '@/components/Stamp';
 import { PaperPicker } from '@/components/PaperPicker';
+import { Masonry } from '@/components/Masonry';
 import { ClockIcon, Popover, WhenPicker } from '@/components/When';
 import { EMPTY_WHEN, describe, dueFrom, isPast, whenFromDate, type When } from '@shared/when';
 
@@ -95,7 +96,7 @@ export default function Wall() {
           </div>
         </header>
 
-        <QuickAdd defaultPaper={settings.defaultPaper} />
+        <QuickAdd defaultPaper={settings.defaultPaper} recent={notes.map((n) => n.color)} />
 
         {view === 'crumpled' ? (
           <Crumpled notes={crumpled} />
@@ -135,9 +136,11 @@ export default function Wall() {
   );
 }
 
-function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
+function QuickAdd({ defaultPaper, recent }: { defaultPaper: PaperKind; recent: NoteColor[] }) {
   const [text, setText] = useState('');
   const [paper, setPaper] = useState<PaperKind>(defaultPaper);
+  const [chosenColor, setChosenColor] = useState<NoteColor | null>(null); // null: pick one for me
+  const color = chosenColor ?? pickColor(text, recent);
   const [when, setWhen] = useState<When>(EMPTY_WHEN);
   const [touched, setTouched] = useState(false); // picker wins over typed words once used
   const [open, setOpen] = useState(false);
@@ -164,13 +167,14 @@ function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
       dueAt: due?.toISOString() ?? null,
       repeat,
       paper,
-      color: parsed.color,
+      color,
       ...(touched && repeat.kind === 'interval' ? { workOnly: when.workOnly } : {}),
     });
     setText('');
     setWhen(EMPTY_WHEN);
     setTouched(false);
     setOpen(false);
+    setChosenColor(null);
     input.current?.focus();
   };
 
@@ -209,7 +213,24 @@ function QuickAdd({ defaultPaper }: { defaultPaper: PaperKind }) {
           </Popover>
         </span>
         <div className="papers-slot">
-          <PaperPicker value={paper} onChange={setPaper} />
+          <PaperPicker value={paper} onChange={setPaper} stickyColor={color} />
+          <AnimatePresence initial={false}>
+            {paper === 'sticky' && (
+              <motion.div
+                className="colors"
+                role="radiogroup"
+                aria-label="sticky color"
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 'auto', opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+              >
+                {COLORS.map((c) => (
+                  <button key={c} role="radio" aria-checked={color === c} aria-label={c} data-t={c} className={color === c ? 'on' : ''} style={{ background: `var(--${c})` }} onClick={() => setChosenColor(c)} />
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
         <button className="go" disabled={!parsed || past} onClick={() => void stick()}>
           Stick it
@@ -271,43 +292,57 @@ function Section({ title, notes, now, empty }: { title: string; notes: Note[]; n
       {notes.length === 0 ? (
         <div className="nothing">{empty}</div>
       ) : (
-        <motion.div className="grid" layout>
-          <AnimatePresence>
-            {notes.map((n) => (
-              <WallNote key={n.id} note={n} now={now} />
-            ))}
-          </AnimatePresence>
-        </motion.div>
+        <Masonry items={notes} span={(n) => (sizeOf(n.text) === 'xs' ? 2 : 1)} render={(n) => <WallNote note={n} now={now} />} />
       )}
     </>
   );
 }
 
+/** Handwriting shrinks as there's more to say, like on a real sticky; the longest get a wider sheet. */
+function sizeOf(text: string): 'xl' | 'l' | 'm' | 's' | 'xs' {
+  const n = text.length;
+  if (n <= 22) return 'xl';
+  if (n <= 48) return 'l';
+  if (n <= 90) return 'm';
+  if (n <= 160) return 's';
+  return 'xs';
+}
+
 function WallNote({ note, now }: { note: Note; now: Date }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(note.text);
+  const [boxH, setBoxH] = useState(0);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!editing) setText(note.text);
+  }, [note.text, editing]);
   const due = note.dueAt ? new Date(note.dueAt) : null;
   const when = due
     ? sameDay(due, now)
       ? `${fmtTime(due)} · ${relative(due, now)}`
       : `${due.toLocaleDateString('en-IN', { weekday: 'short' }).toLowerCase()} · ${fmtTime(due)}`
     : 'no time';
+  const size = sizeOf(note.text);
+  const startEdit = () => {
+    // the text box takes exactly the space the words had, so the note never changes size
+    setBoxH(title.current?.offsetHeight ?? 0);
+    setEditing(true);
+  };
   const save = () => {
     setEditing(false);
     const v = text.trim();
     if (v && v !== note.text) void api.updateNote(note.id, { text: v });
     else setText(note.text);
   };
+  const nextColor = COLORS[(COLORS.indexOf(note.color) + 1) % COLORS.length];
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: -30, rotate: -6, scale: 0.9 }}
-      animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.2, rotate: 140, borderRadius: '50%', transition: { duration: 0.45, ease: 'easeIn' } }}
-      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-    >
-      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={() => setEditing(true)}>
+    <div className={`wn ${editing ? 'editing' : ''}`}>
+      <span className="wn-hint">{editing ? 'enter to save · esc to cancel' : 'double-click to edit'}</span>
+      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : startEdit}>
         <div className="tools">
+          {note.paper === 'sticky' && (
+            <button title="change color" aria-label="change color" className="swatch" style={{ background: `var(--${nextColor})` }} onClick={() => void api.updateNote(note.id, { color: nextColor })} />
+          )}
           <button title="done" aria-label="done" onClick={() => void api.done(note.id)}>
             <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
           </button>
@@ -317,9 +352,10 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
         </div>
         {editing ? (
           <textarea
-            className="edit"
+            className={`hand edit sz-${size}`}
+            style={{ height: boxH || undefined }}
             autoFocus
-            rows={2}
+            onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onBlur={save}
@@ -335,7 +371,7 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
             }}
           />
         ) : (
-          <h3 className="hand">{note.text}</h3>
+          <h3 ref={title} className={`hand sz-${size}`}>{note.text}</h3>
         )}
         <div className="t">
           {note.state === 'due' && <span className="due-tag">on your desk ·</span>}
@@ -343,7 +379,7 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
           {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
         </div>
       </Paper>
-    </motion.div>
+    </div>
   );
 }
 

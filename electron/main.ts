@@ -63,6 +63,11 @@ function openWall(r?: string) {
   });
   void wall.loadURL(route(target));
   wall.once('ready-to-show', () => wall?.show());
+  // the rail leaves room for the traffic lights; in full screen they're hidden, so tell the page
+  const sendFs = () => wall?.webContents.send('window:fullscreen', wall.isFullScreen());
+  wall.on('enter-full-screen', sendFs);
+  wall.on('leave-full-screen', sendFs);
+  wall.webContents.on('did-finish-load', sendFs);
   wall.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();

@@ -96,7 +96,10 @@ kbd { font: 500 11px 'DM Sans', sans-serif; color: var(--muted); border: 1px sol
 /* ---------------- wall ---------------- */
 .app { height: 100vh; display: grid; grid-template-columns: 76px 1fr; }
 .rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; background: rgba(255, 255, 255, 0.35); }
-.mac .rail { padding-top: 46px; }
+.mac .rail { padding-top: 42px; }
+.mac.fullscreen .rail { padding-top: 20px; }
+/* the rail (and its hover labels) sits above the page, including the lifted add bar */
+.rail { position: relative; z-index: 120; }
 .logo { color: var(--ink); text-decoration: none; width: 40px; height: 40px; background: var(--butter); border-radius: 6px; transform: rotate(-6deg); display: grid; place-items: center; font: 700 22px Caveat; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08); }
 .rail .rail-btn { text-decoration: none; }
 /* the rail drags the window; everything you can click in it must opt out itself (a display:contents wrapper has no box, so its no-drag never applied) */
@@ -439,3 +442,34 @@ main.wall { padding: 26px 34px; display: flex; flex-direction: column; gap: 22px
 .corner .slot.top-left::after, .corner .slot.top-left i { left: 8px; }
 .corner .slot.top-right::after, .corner .slot.top-right i { right: 8px; }
 .corner .slot i { position: absolute; top: 7px; width: 24px; height: 22px; background: var(--butter); border-radius: 3px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18); transform: rotate(-3deg); }
+
+/* sticky colors in the add bar */
+.add .papers-slot { display: flex; align-items: center; gap: 4px; }
+.colors { display: flex; align-items: center; gap: 5px; overflow: hidden; padding: 4px 2px 4px 6px; border-left: 1px dashed var(--line); margin-left: 4px; }
+.colors button { position: relative; width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%; border: 0; padding: 0; box-shadow: inset 0 0 0 1px rgba(43, 38, 32, 0.18); transition: transform 0.15s var(--spring); }
+.colors button:hover { transform: scale(1.18); }
+.colors button.on { box-shadow: inset 0 0 0 1px rgba(43, 38, 32, 0.18), 0 0 0 2px #fff, 0 0 0 3.5px var(--ink); }
+
+/* ---------------- adaptive wall ---------------- */
+.masonry { position: relative; margin-bottom: 34px; }
+.masonry-cell { position: absolute; top: 0; left: 0; }
+.masonry .paper { min-height: 132px; cursor: default; }
+.masonry .paper-wrap { transition: transform 0.25s var(--spring); }
+.masonry .paper-wrap:hover { transform: rotate(0) translateY(-3px) !important; }
+.masonry .paper-wrap:hover .paper { box-shadow: 0 2px 4px -2px rgba(60, 40, 10, 0.08), 0 20px 34px -18px rgba(60, 40, 10, 0.32); }
+.paper h3, .paper .edit { overflow-wrap: anywhere; }
+.paper .sz-xl { font-size: 32px; line-height: 1.02; }
+.paper .sz-l { font-size: 27px; line-height: 1.06; }
+.paper .sz-m { font-size: 23px; line-height: 1.1; }
+.paper .sz-s { font-size: 20px; line-height: 1.14; }
+.paper .sz-xs { font-size: 19px; line-height: 1.16; }
+/* very long notes stop growing; the whole text is there when you edit */
+.masonry .paper h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; overflow: hidden; }
+.paper .edit { display: block; width: 100%; padding: 0; margin: 0; border: 0; outline: 0; background: transparent; resize: none; color: inherit; font-family: Caveat, cursive; font-weight: 700; overflow-y: auto; scrollbar-width: none; caret-color: var(--now); }
+.wn { position: relative; }
+.wn.editing .paper { box-shadow: 0 0 0 2px var(--ink), 0 20px 34px -18px rgba(60, 40, 10, 0.32); }
+.wn-hint { position: absolute; left: 10px; top: -24px; z-index: 4; font: 500 11px 'DM Sans'; color: var(--paper); background: var(--ink); padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity 0.18s, transform 0.18s; }
+.wn:hover .wn-hint { opacity: 1; transform: none; transition-delay: 0.7s; }
+.wn.editing .wn-hint { opacity: 1; transform: none; transition-delay: 0s; }
+.tools .swatch { border: 1.5px solid rgba(43, 38, 32, 0.35); }
+.tools .swatch:hover { background: inherit; transform: scale(1.12); }

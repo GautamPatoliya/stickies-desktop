@@ -1,4 +1,5 @@
 import * as chrono from 'chrono-node';
+import { COLORS } from './types';
 import type { NoteColor, Repeat } from './types';
 
 export interface Parsed {
@@ -26,9 +27,29 @@ const COLOR_WORDS: [NoteColor, RegExp][] = [
   ['butter', /\b(pay|bill|rent|emi|recharge|renew|bank)\b/i],
 ];
 
-export function guessColor(text: string): NoteColor {
+/** A color the words suggest ("call mom" → peach, "water" → mint), or null. */
+export function colorFromWords(text: string): NoteColor | null {
   for (const [c, re] of COLOR_WORDS) if (re.test(text)) return c;
-  return 'butter';
+  return null;
+}
+
+export function guessColor(text: string): NoteColor {
+  return colorFromWords(text) ?? 'butter';
+}
+
+/**
+ * The color for a new note: the words' hint if any, otherwise the color used least
+ * among the latest notes, so neighbours on the wall don't all come out butter.
+ */
+export function pickColor(text: string, recent: NoteColor[]): NoteColor {
+  const hinted = colorFromWords(text);
+  if (hinted) return hinted;
+  const last = recent.slice(-8);
+  const count = (c: NoteColor) => last.filter((x) => x === c).length;
+  // ties: start after the most recent color, so the sequence keeps moving
+  const start = (COLORS.indexOf(last[last.length - 1] ?? 'pink') + 1) % COLORS.length;
+  const order = [...COLORS.slice(start), ...COLORS.slice(0, start)];
+  return order.reduce((best, c) => (count(c) < count(best) ? c : best), order[0]);
 }
 
 function cleanTitle(s: string): string {

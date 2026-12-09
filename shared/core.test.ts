@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseInput } from './parse';
+import { parseInput, pickColor } from './parse';
 import { nextOccurrence, catchUp, streak, isQuietTime } from './recur';
 import { completeNote, createNote, snoozeNote } from './notes';
-import { DEFAULT_SETTINGS, type Settings } from './types';
+import { DEFAULT_SETTINGS, type NoteColor, type Settings } from './types';
 import { firstDue, STARTERS } from './starters';
 import { holdFor } from './hold';
 import { describeRepeat, habitLine, lastWeek } from './habits';
@@ -152,4 +152,12 @@ test('when: picker parts turn into the right first time', () => {
   assert.equal(at(dueFrom({ ...EMPTY_WHEN, minutes: 600, repeat: { kind: 'weekly', days: [1, 4] } }, now)), '10 10:00');
   assert.equal(fmtMinutes(0), '12:00 am');
   assert.equal(fmtMinutes(12 * 60 + 5), '12:05 pm');
+});
+
+test('new notes get varied colors unless the words hint one', () => {
+  assert.equal(pickColor('call mom', ['butter', 'butter']), 'peach');
+  assert.notEqual(pickColor('fix the printer', ['butter', 'butter', 'butter']), 'butter');
+  const seq: NoteColor[] = [];
+  for (let i = 0; i < 6; i++) seq.push(pickColor('task', seq));
+  assert.equal(new Set(seq).size, 6);
 });

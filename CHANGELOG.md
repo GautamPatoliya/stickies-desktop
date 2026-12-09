@@ -2,6 +2,10 @@
 
 ## 0.1.0 - 2026-12-09
 
+* The wall packs notes by their real size and reflows smoothly; handwriting shrinks for longer notes and the longest get a wider sheet.
+* Editing a note keeps it exactly the same size; a hint shows "double-click to edit".
+* New notes get varied colors (or pick one in the add bar); change a note's color from the wall.
+* Sidebar labels sit above the add bar; proper settings icon; logo moves up in full screen.
 * Fixed: sidebar icons ignored real clicks (the sidebar is the window's drag area and the icons weren't excluded); the "s" logo now goes home too.
 * Settings uses the full window: two columns on wide screens.
 * New "when?" picker on the add bar: day strip and calendar, hour and minute grid, quick picks, and repeat (daily, work days, weekly, every few hours). Typing a time still works.
