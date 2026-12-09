@@ -222,7 +222,7 @@ export default function SettingsPage() {
   return (
     <Shell view="settings">
       <main className="wall settings-wall">
-        <GapDoodles seed={`${new Date().toDateString()}-settings`} max={3} />
+        <GapDoodles scope="settings" max={4} />
         <header>
           <div>
             <h1>settings</h1>

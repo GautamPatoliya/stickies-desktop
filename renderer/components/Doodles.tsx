@@ -1,94 +1,21 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { DOODLE_ART } from './doodle-art';
 
 /**
- * Blind-pressed doodles. Like a letterpress pressed without ink: no colour of their own,
- * only a faint shadow line with a light edge under it, so they sit *in* the wall
- * instead of on it. They only go where the wall is empty: we measure what's on screen
- * and look for real gaps, so they never touch a note, a word or a button.
+ * Pressed doodles. Like a blind letterpress (pressed, no ink): the wall itself is pushed in,
+ * so all you see is a shadowed upper edge, a lit lower edge and a hint of a hollow, with
+ * the wall's own texture still showing through.
+ *
+ * - They only go where the wall is empty: we measure every note, word and button first.
+ * - A fresh, random set the first time you open Stickies each day; it stays put all day.
+ * - Mixed sizes, and each one presses in as it scrolls into view.
  */
 
-const S = 120;
-
-const DOODLES: Record<string, ReactNode> = {
-  cloud: (
-    <g>
-      <path d="M30 78 Q14 78 16 64 Q18 52 32 54 Q34 36 52 36 Q66 36 70 48 Q78 40 88 46 Q98 52 94 64 Q106 66 104 76 Q102 84 92 82 Z" />
-      <path d="M48 62 q3 3 6 0 M66 62 q3 3 6 0" />
-      <path d="M56 70 q4 4 8 0" />
-    </g>
-  ),
-  plane: (
-    <g>
-      <path d="M70 30 L104 22 L82 58 L74 46 Z" />
-      <path d="M74 46 L104 22 M74 46 L72 60 L80 54" />
-      <path d="M66 44 Q40 52 46 70 Q52 84 34 88 Q20 92 14 82" strokeDasharray="1 7" />
-    </g>
-  ),
-  mug: (
-    <g>
-      <path d="M30 50 H80 V84 Q80 96 68 96 H42 Q30 96 30 84 Z" />
-      <path d="M80 58 Q96 58 94 70 Q92 80 80 78" />
-      <path d="M46 40 q-5 -7 0 -14 q5 -7 0 -14 M62 40 q-5 -7 0 -14 q5 -7 0 -14" />
-      <path d="M55 80 C47 74 49 66 53 67 Q55 68 55 70 Q55 68 57 67 C61 66 63 74 55 80 Z" />
-    </g>
-  ),
-  sparkles: (
-    <g>
-      <path d="M44 22 Q47 40 62 44 Q47 48 44 66 Q41 48 26 44 Q41 40 44 22 Z" />
-      <path d="M84 58 Q86 70 96 72 Q86 74 84 86 Q82 74 72 72 Q82 70 84 58 Z" />
-      <path d="M36 84 Q37 90 42 91 Q37 92 36 98 Q35 92 30 91 Q35 90 36 84 Z" />
-    </g>
-  ),
-  steady: (
-    <g>
-      <text x="60" y="58" textAnchor="middle" fontSize="27" transform="rotate(-6 60 58)">slow &amp; steady</text>
-      <path d="M22 74 Q60 64 100 70" />
-    </g>
-  ),
-  lowkey: (
-    <g>
-      <text x="60" y="50" textAnchor="middle" fontSize="25" transform="rotate(-5 60 50)">low-key</text>
-      <text x="62" y="78" textAnchor="middle" fontSize="25" transform="rotate(-5 60 78)">productive</text>
-      <path d="M96 30 l3 -8 M102 36 l8 -3 M100 44 l7 3" />
-    </g>
-  ),
-  ghost: (
-    <g>
-      <path d="M34 92 V48 Q34 26 58 26 H76 L88 38 V92 Q84 100 78 92 Q72 100 66 92 Q60 100 54 92 Q48 100 42 92 Q38 98 34 92 Z" />
-      <path d="M76 26 V34 Q76 38 80 38 H88" />
-      <path d="M52 56 v4 M70 56 v4 M57 68 q4 4 8 0" />
-    </g>
-  ),
-  daisy: (
-    <g>
-      <circle cx="60" cy="50" r="11" />
-      <path d="M60 39 Q52 20 60 14 Q68 20 60 39 M71 50 Q90 42 96 50 Q90 58 71 50 M60 61 Q68 80 60 86 Q52 80 60 61 M49 50 Q30 58 24 50 Q30 42 49 50 M68 42 Q80 26 88 28 Q86 38 68 42 M52 58 Q40 74 32 72 Q34 62 52 58 M68 58 Q86 62 88 72 Q78 74 68 58 M52 42 Q34 38 32 28 Q42 26 52 42" />
-      <path d="M56 48 v1 M64 48 v1 M56 54 q4 3 8 0" />
-      <path d="M60 86 Q58 100 62 110 M60 98 Q70 92 76 96" />
-    </g>
-  ),
-  headphones: (
-    <g>
-      <path d="M28 72 V58 Q28 28 60 28 Q92 28 92 58 V72" />
-      <rect x="22" y="62" width="16" height="28" rx="7" />
-      <rect x="82" y="62" width="16" height="28" rx="7" />
-      <path d="M52 86 V66 L70 62 V82" />
-      <circle cx="48" cy="86" r="4" />
-      <circle cx="66" cy="82" r="4" />
-    </g>
-  ),
-  brb: (
-    <g>
-      <text x="58" y="56" textAnchor="middle" fontSize="27" transform="rotate(4 58 56)">brb,</text>
-      <text x="60" y="82" textAnchor="middle" fontSize="27" transform="rotate(4 60 82)">focusing</text>
-      <path d="M90 36 q6 -8 12 0" />
-    </g>
-  ),
-};
-
-const NAMES = Object.keys(DOODLES);
+const NAMES = Object.keys(DOODLE_ART);
+const SIZES = [148, 120, 96, 76, 62, 50];
+const DAY_KEY = 'stickies.doodles';
 
 function seeded(seed: number) {
   let s = seed >>> 0 || 1;
@@ -98,13 +25,21 @@ function seeded(seed: number) {
   };
 }
 
-function hash(str: string) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-  return h >>> 0;
+/** A new random seed on the first open of each day, the same one for the rest of that day. */
+function seedForToday(scope: string): number {
+  const day = new Date().toDateString();
+  try {
+    const saved = JSON.parse(localStorage.getItem(DAY_KEY) || 'null') as { day: string; seed: number } | null;
+    if (saved && saved.day === day) return saved.seed + scope.length * 7919;
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    localStorage.setItem(DAY_KEY, JSON.stringify({ day, seed }));
+    return seed + scope.length * 7919;
+  } catch {
+    return Math.floor(Math.random() * 2 ** 31);
+  }
 }
 
-type Spot = { x: number; y: number; name: string; rot: number };
+type Spot = { x: number; y: number; size: number; name: string; rot: number };
 type Box = { l: number; t: number; r: number; b: number };
 
 /** Everything the eye reads as "something": notes, words, icons, buttons. */
@@ -116,14 +51,19 @@ function solidBoxes(root: HTMLElement, layer: HTMLElement, ox: number, oy: numbe
     if (isSvg && el.tagName.toLowerCase() !== 'svg') continue;
     const wrap = el.closest('.paper-wrap');
     if (wrap && wrap !== el) continue;
-    let solid = isSvg || el.classList.contains('paper-wrap') || el.tagName === 'BUTTON' || el.tagName === 'IMG';
+    let solid = isSvg || el.classList.contains('paper-wrap') || el.tagName === 'BUTTON' || el.tagName === 'IMG' || el.tagName === 'A';
     if (!solid) {
-      let kids = 0;
+      const cs = getComputedStyle(el);
+      const painted = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.borderTopWidth !== '0px' || cs.backgroundImage !== 'none';
       for (const n of el.childNodes) {
-        if (n.nodeType === 3 && n.textContent?.trim()) solid = true;
-        if (n.nodeType === 1) kids++;
+        // words: measure the text itself, not the box around it (a heading's box spans the whole row)
+        if (n.nodeType === 3 && n.textContent?.trim() && !painted) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) if (r.width > 1) out.push({ l: r.left - ox, t: r.top - oy, r: r.right - ox, b: r.bottom - oy });
+        }
       }
-      if (!kids) solid = solid || getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)';
+      solid = painted;
     }
     if (!solid) continue;
     const r = el.getBoundingClientRect();
@@ -133,7 +73,68 @@ function solidBoxes(root: HTMLElement, layer: HTMLElement, ox: number, oy: numbe
   return out;
 }
 
-export function GapDoodles({ seed, max = 4 }: { seed: string; max?: number }) {
+function Pressed({ spot, index }: { spot: Spot; index: number }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [seen, setSeen] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.35 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // the press is ~1.1 screen px deep at any size
+  const d = (1.1 * 256) / spot.size;
+  const id = `press-${index}-${spot.name}`;
+  return (
+    <svg
+      ref={ref}
+      className={`gd ${seen ? 'in' : ''}`}
+      viewBox="0 0 256 256"
+      width={spot.size}
+      height={spot.size}
+      style={{ left: spot.x, top: spot.y, rotate: `${spot.rot}deg`, animationDelay: `${(index % 4) * 140}ms` }}
+    >
+      <defs>
+        <filter id={id} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+          <feOffset in="SourceAlpha" dx={d} dy={d} result="down" />
+          <feComposite in="SourceAlpha" in2="down" operator="out" result="upperRim" />
+          <feGaussianBlur in="upperRim" stdDeviation={d * 0.35} result="upperSoft" />
+          <feFlood floodColor="#5c4429" floodOpacity="0.42" />
+          <feComposite in2="upperSoft" operator="in" result="shade" />
+          <feOffset in="SourceAlpha" dx={-d} dy={-d} result="up" />
+          <feComposite in="SourceAlpha" in2="up" operator="out" result="lowerRim" />
+          <feGaussianBlur in="lowerRim" stdDeviation={d * 0.3} result="lowerSoft" />
+          <feFlood floodColor="#ffffff" floodOpacity="1" />
+          <feComposite in2="lowerSoft" operator="in" result="light" />
+          <feFlood floodColor="#7a5c38" floodOpacity="0.09" />
+          <feComposite in2="SourceAlpha" operator="in" result="hollow" />
+          <feMerge>
+            <feMergeNode in="hollow" />
+            <feMergeNode in="shade" />
+            <feMergeNode in="light" />
+          </feMerge>
+        </filter>
+      </defs>
+      <g filter={`url(#${id})`}>
+        {DOODLE_ART[spot.name].map((p, i) => (
+          <path key={i} d={p} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+export function GapDoodles({ scope, max = 5 }: { scope: string; max?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [height, setHeight] = useState(0);
@@ -142,6 +143,7 @@ export function GapDoodles({ seed, max = 4 }: { seed: string; max?: number }) {
     const layer = ref.current;
     const main = layer?.parentElement;
     if (!layer || !main) return;
+    const seed = seedForToday(scope);
     let timer = 0;
     let last = '';
 
@@ -151,30 +153,65 @@ export function GapDoodles({ seed, max = 4 }: { seed: string; max?: number }) {
       const oy = mr.top - main.scrollTop;
       const W = main.clientWidth;
       const H = Math.max(main.scrollHeight, main.clientHeight);
-      const pad = 26; // breathing room around everything
-      const boxes = solidBoxes(main, layer, ox, oy).map((b) => ({ l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad }));
-      const free = (x: number, y: number) => boxes.every((b) => x + S < b.l || x > b.r || y + S < b.t || y > b.b);
-
-      const rand = seeded(hash(seed));
-      const order = [...NAMES].sort(() => rand() - 0.5);
-      const cands: { x: number; y: number; k: number }[] = [];
-      const top = 150; // below the greeting
-      for (let y = top; y <= H - S - 20; y += 22) {
-        for (let x = 30; x <= W - S - 30; x += 22) {
-          if (!free(x, y)) continue;
-          // stay off the floating new-note button in the corner of the window
-          if (x > W - 190 && y - main.scrollTop > main.clientHeight - 190) continue;
-          cands.push({ x, y, k: rand() });
+      const boxes = solidBoxes(main, layer, ox, oy);
+      const pad = 22; // breathing room around everything
+      // an occupancy grid of 8px cells with a summed-area table: any square checks in O(1)
+      const C = 8;
+      const cols = Math.ceil(W / C) + 1;
+      const rows = Math.ceil(H / C) + 1;
+      const occ = new Uint8Array(cols * rows);
+      const mark = (l: number, t: number, r: number, b: number) => {
+        const c0 = Math.max(0, Math.floor(l / C)), c1 = Math.min(cols - 1, Math.floor(r / C));
+        const r0 = Math.max(0, Math.floor(t / C)), r1 = Math.min(rows - 1, Math.floor(b / C));
+        for (let y = r0; y <= r1; y++) occ.fill(1, y * cols + c0, y * cols + c1 + 1);
+      };
+      for (const b of boxes) mark(b.l - pad, b.t - pad, b.r + pad, b.b + pad);
+      // the floating new-note button sits in the window's corner
+      mark(W - 120, main.scrollTop + main.clientHeight - 120, W, main.scrollTop + main.clientHeight);
+      const sat = new Uint32Array((cols + 1) * (rows + 1));
+      for (let y = 0; y < rows; y++) {
+        let run = 0;
+        for (let x = 0; x < cols; x++) {
+          run += occ[y * cols + x];
+          sat[(y + 1) * (cols + 1) + x + 1] = sat[y * (cols + 1) + x + 1] + run;
         }
       }
-      cands.sort((a, b) => a.k - b.k);
+      const free = (x: number, y: number, s: number) => {
+        if (x < 12 || y < 18 || x + s > W - 12 || y + s > H - 8) return false;
+        const c0 = Math.floor(x / C), r0 = Math.floor(y / C);
+        const c1 = Math.min(cols, Math.ceil((x + s) / C)), r1 = Math.min(rows, Math.ceil((y + s) / C));
+        const w = cols + 1;
+        return sat[r1 * w + c1] - sat[r0 * w + c1] - sat[r1 * w + c0] + sat[r0 * w + c0] === 0;
+      };
+
+      // same seed all day, so the same layout comes back for the same wall
+      const rand = seeded(seed);
+      const names = [...NAMES].sort(() => rand() - 0.5);
+      const prefs = Array.from({ length: max * 3 }, () => SIZES[Math.floor(rand() * SIZES.length)]);
+      const jitter = Array.from({ length: max * 3 }, () => rand());
       const picked: Spot[] = [];
-      for (const c of cands) {
-        if (picked.length >= max) break;
-        if (picked.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < 300)) continue;
-        picked.push({ x: c.x, y: c.y, name: order[picked.length % order.length], rot: Math.round((rand() - 0.5) * 16) });
+      for (let i = 0; i < prefs.length && picked.length < max; i++) {
+        // try the size we wanted, then smaller ones, so small gaps (like the header) still get one
+        for (const size of SIZES.filter((s) => s <= prefs[i])) {
+          const cands: { x: number; y: number; k: number }[] = [];
+          for (let y = 18; y <= H - size; y += 18) {
+            for (let x = 12; x <= W - size; x += 18) {
+              if (!free(x, y, size)) continue;
+              const cx = x + size / 2;
+              const cy = y + size / 2;
+              if (picked.some((p) => Math.hypot(p.x + p.size / 2 - cx, p.y + p.size / 2 - cy) < (p.size + size) / 2 + 150)) continue;
+              // a stable, seeded order of spots
+              cands.push({ x, y, k: Math.abs(Math.sin(x * 12.9898 + y * 78.233 + seed + i * 3.7)) });
+            }
+          }
+          if (!cands.length) continue;
+          cands.sort((a, b) => a.k - b.k);
+          const c = cands[0];
+          picked.push({ x: c.x, y: c.y, size, name: names[picked.length % names.length], rot: Math.round((jitter[i] - 0.5) * 22) });
+          break;
+        }
       }
-      const key = JSON.stringify(picked.map((p) => [Math.round(p.x / 44), Math.round(p.y / 44), p.name]));
+      const key = JSON.stringify(picked.map((p) => [Math.round(p.x / 40), Math.round(p.y / 40), p.size, p.name]));
       if (key !== last) {
         last = key;
         setSpots(picked);
@@ -187,6 +224,8 @@ export function GapDoodles({ seed, max = 4 }: { seed: string; max?: number }) {
       timer = window.setTimeout(measure, 450);
     };
     later();
+    // notes fly in with transforms, which no observer reports: measure again once they've settled
+    const settle = window.setTimeout(measure, 2200);
     const ro = new ResizeObserver(later);
     ro.observe(main);
     for (const c of main.children) if (c !== layer) ro.observe(c);
@@ -197,18 +236,16 @@ export function GapDoodles({ seed, max = 4 }: { seed: string; max?: number }) {
     mo.observe(main, { childList: true, subtree: true, characterData: true });
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(settle);
       ro.disconnect();
       mo.disconnect();
     };
-  }, [seed, max]);
+  }, [scope, max]);
 
   return (
     <div ref={ref} className="gap-doodles" style={{ height }} aria-hidden>
-      {spots.map((s) => (
-        <svg key={`${s.name}-${Math.round(s.x / 44)}-${Math.round(s.y / 44)}`} className="gd" viewBox="0 0 120 120" width={S} height={S} style={{ left: s.x, top: s.y, rotate: `${s.rot}deg` }}>
-          <g className="gd-hi">{DOODLES[s.name]}</g>
-          <g className="gd-lo">{DOODLES[s.name]}</g>
-        </svg>
+      {spots.map((s, i) => (
+        <Pressed key={`${s.name}-${s.size}-${Math.round(s.x / 40)}-${Math.round(s.y / 40)}`} spot={s} index={i} />
       ))}
     </div>
   );

@@ -89,7 +89,7 @@ export default function Wall() {
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
       <main className={`wall ${now.getDay() === 5 ? 'friday' : ''} ${festivalOf(now) ? 'festive' : ''}`} data-light={lightOf(now)}>
-        <GapDoodles seed={`${now.toDateString()}-${view}`} />
+        <GapDoodles scope={view} />
         {view === 'wall' && <MarginDoodle now={now} />}
         <Garland now={now} />
         {view === 'wall' && <CoffeeRing now={now} />}

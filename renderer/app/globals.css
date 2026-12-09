@@ -750,15 +750,17 @@ main.wall.festive { padding-top: 58px; }
 /* blind-pressed doodles in the wall's empty spots: no ink, only a pressed line and its light edge */
 main.wall { position: relative; isolation: isolate; }
 .gap-doodles { position: absolute; left: 0; top: 0; width: 100%; pointer-events: none; z-index: -1; }
-.gd { position: absolute; overflow: visible; animation: gd-in 1.6s ease-out both; }
-.gd g { fill: none; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
-.gd text { font-family: Caveat; font-weight: 700; stroke: none; }
-.gd-lo { stroke: rgba(112, 86, 52, 0.23); }
-.gd-lo text { fill: rgba(112, 86, 52, 0.23); }
-.gd-hi { stroke: rgba(255, 255, 255, 0.9); transform: translate(0.9px, 1.3px); }
-.gd-hi text { fill: rgba(255, 255, 255, 0.9); }
-@keyframes gd-in { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
-@media (prefers-reduced-motion: reduce) { .gd { animation: none; } }
+.gd { position: absolute; overflow: visible; opacity: 0; }
+.gd path { fill: #000; }
+/* pressed in when it scrolls into view: it starts a little proud and soft, then settles into the wall */
+.gd.in { animation: gd-press 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes gd-press {
+  0% { opacity: 0; scale: 1.08; filter: blur(3px); }
+  55% { opacity: 1; filter: blur(0); }
+  70% { scale: 0.985; }
+  100% { opacity: 1; scale: 1; filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) { .gd.in { animation: none; opacity: 1; } }
 
 /* settings cards are taped to the wall like everything else */
 .settings .card { position: relative; }
