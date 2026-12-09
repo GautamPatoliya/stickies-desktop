@@ -89,8 +89,7 @@ export function NotePicture({ note, onClose }: { note: Note; onClose: () => void
           <div className="seg" role="radiogroup" aria-label="background">
             {(['wall', 'clear'] as const).map((b) => (
               <button key={b} role="radio" aria-checked={backdrop === b} className={backdrop === b ? 'on' : ''} onClick={() => setBackdrop(b)}>
-                {backdrop === b && <motion.i layoutId="pic-seg" transition={spring} />}
-                <span>{b === 'wall' ? 'on the wall' : 'just the note'}</span>
+                {b === 'wall' ? 'on the wall' : 'just the note'}
               </button>
             ))}
           </div>
