@@ -94,14 +94,14 @@ export default function SettingsPage() {
               </select>
             </div>
             <div className="srow">
-              <span className="k">paper sounds <span className="note-s">· quiet, never in quiet hours or while presenting</span></span>
+              <span className="k">paper sounds <span className="note-s">· real recordings, quiet, never in quiet hours or while presenting</span></span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {s.sound && (
                   <button className="btn" onClick={() => play('arrive')}>
                     hear it
                   </button>
                 )}
-                <button className={`tg ${s.sound ? 'on' : ''}`} role="switch" aria-checked={s.sound} onClick={() => { set({ sound: !s.sound }); if (!s.sound) play('tap'); }}>
+                <button className={`tg ${s.sound ? 'on' : ''}`} role="switch" aria-checked={s.sound} onClick={() => { set({ sound: !s.sound }); if (!s.sound) play('arrive'); }}>
                   <i />
                 </button>
               </span>

@@ -8,7 +8,7 @@ import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
 import { dayKey, streak } from '@shared/recur';
 import { Stamp } from '@/components/Stamp';
-import { play, type PaperSound } from '@/lib/sound';
+import { play, preloadSounds, type PaperSound } from '@/lib/sound';
 import type { Note } from '@shared/types';
 
 type Leave = 'done' | 'snooze' | 'stamp';
@@ -87,6 +87,9 @@ export default function Overlay() {
   const sound = (k: PaperSound) => {
     if (settings?.sound && !hold) play(k);
   };
+  useEffect(() => {
+    if (settings?.sound) preloadSounds();
+  }, [settings?.sound]);
 
   const common = {
     sound,

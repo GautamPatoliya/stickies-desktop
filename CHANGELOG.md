@@ -17,5 +17,5 @@
 * In quiet hours and Focus / Do Not Disturb (Mac), notes wait in a small tab at the screen edge; click it to see them. Quiet hours look a little warmer.
 * Habits screen: how often, when it's next, the last week as little ink stamps, and one kind line ("3 days in a row", "fresh start today"). Add water, stretch, lunch and more in one click.
 * Finishing a habit stamps the note with an ink mark and the day count, then it lifts off until next time.
-* Optional paper sounds (off by default; never in quiet hours, Focus or while presenting).
+* Optional paper sounds, real CC0 recordings (off by default; never in quiet hours, Focus or while presenting). Credits in renderer/public/sounds/CREDITS.md.
 * Pause notes for an hour from the tray when you are presenting.
