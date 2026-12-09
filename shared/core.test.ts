@@ -176,3 +176,13 @@ test('a note keeps what holds it; notes saved before that keep what they showed'
     assert.deepEqual(normalizeNote({ ...n, look: migrated }).look, migrated);
   }
 });
+
+test('snooze offers office-day choices that are still ahead', async () => {
+  const { snoozePresets } = await import('./notes');
+  const at = (h: number, m = 0) => { const d = new Date(2026, 11, 9, h, m); return d; };
+  const morning = snoozePresets(at(10), { workStartMin: 9 * 60 + 30, workEndMin: 18 * 60 + 30 }).map((p) => p.label);
+  assert.deepEqual(morning, ['in 15 min', 'in an hour', 'after lunch', 'before you leave']);
+  const late = snoozePresets(at(17, 30), { workStartMin: 9 * 60 + 30, workEndMin: 18 * 60 + 30 });
+  assert.deepEqual(late.map((p) => p.label), ['in 15 min', 'in an hour', 'tomorrow morning']);
+  assert.equal(late[2].at.getHours() * 60 + late[2].at.getMinutes(), 10 * 60);
+});

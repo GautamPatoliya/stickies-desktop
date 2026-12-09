@@ -13,7 +13,7 @@ import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
 import { Stamp } from '@/components/Stamp';
 import { Masonry } from '@/components/Masonry';
-import { CoffeeRing, Curl, DayArc, lightOf, MarginDoodle, Mug, paperBurst, Pencil, Plant, TearCalendar, WeekSlip } from '@/components/Desk';
+import { CoffeeRing, Curl, DayArc, emptyLine, festivalOf, Garland, lightOf, MarginDoodle, marginNote, paperBurst, Plant, TearCalendar, useOncePerDay, WeekSlip } from '@/components/Desk';
 import { ComposerHost, NewNoteButton, useComposer } from '@/components/Composer';
 
 
@@ -34,7 +34,7 @@ export default function Wall() {
   const settings = useSettings();
   const now = useNow(1000);
   const [view, setViewState] = useState<View>('wall');
-  const [freshUntil, setFreshUntil] = useState(0);
+  const writeIn = useOncePerDay('greeting');
   // the view lives in the address (#habits, #crumpled) so the rail can open it from any screen
   useEffect(() => {
     const sync = () => setViewState(viewFromHash(window.location.hash));
@@ -69,7 +69,6 @@ export default function Wall() {
     .map((n) => ({ n, d: streak(n.doneDays, now) }))
     .filter((x) => x.d >= 2)
     .slice(0, 3);
-  const bestStreak = Math.max(0, ...notes.filter((n) => n.repeat.kind !== 'none').map((n) => streak(n.doneDays, now)));
   // the week so far, from Monday
   const weekStart = new Date(now);
   weekStart.setHours(0, 0, 0, 0);
@@ -86,14 +85,15 @@ export default function Wall() {
   return (
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
-      <main className={`wall ${now.getDay() === 5 ? 'friday' : ''}`} data-light={lightOf(now)}>
+      <main className={`wall ${now.getDay() === 5 ? 'friday' : ''} ${festivalOf(now) ? 'festive' : ''}`} data-light={lightOf(now)}>
         {view === 'wall' && <MarginDoodle now={now} />}
+        <Garland now={now} />
         {view === 'wall' && <CoffeeRing now={now} />}
         <header>
           <div className="head-l">
             <TearCalendar now={now} />
             <div>
-            <h1 className="write-in">{greeting(settings.name, now)}</h1>
+            <h1 className={writeIn ? 'write-in' : undefined}>{greeting(settings.name, now)}</h1>
             <div className="sub">
               {todayCount} {todayCount === 1 ? 'thing' : 'things'} today · {doneToday} done ·{' '}
               {dueNow ? `${dueNow} waiting on your desk` : 'nothing overdue'}
@@ -122,12 +122,7 @@ export default function Wall() {
             <div>
               <div className="label">UP NEXT</div>
               {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">nothing scheduled.<br />enjoy the quiet.</div>}
-              <Pencil />
               <div className="vibe">{vibeLine(now, settings, { dueNow, left: todayCount, done: doneToday })}</div>
-              <div className="desk-row">
-                <Mug now={now} fresh={now.getTime() < freshUntil} onRefill={() => setFreshUntil(Date.now() + 4 * 60_000)} />
-                <Plant streak={bestStreak} />
-              </div>
               <WeekSlip done={weekDone} habitDays={weekHabitDays} now={now} />
             </div>
             <div>
@@ -135,8 +130,8 @@ export default function Wall() {
                 <Habits notes={open.filter((n) => n.repeat.kind !== 'none')} now={now} settings={settings} />
               ) : (
                 <>
-                  <Section title="TODAY" notes={today} now={now} empty="that's all for today." />
-                  <Section title="LATER" notes={later} now={now} empty="nothing later. clean slate." />
+                  <Section title="TODAY" notes={today} now={now} empty={emptyLine('today', now, doneToday)} />
+                  <Section title="LATER" notes={later} now={now} empty={emptyLine('later', now, doneToday)} />
                   {crumpledToday.length > 0 && (
                     <div className="crumple">
                       <div className="balls">
@@ -182,7 +177,7 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
           {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
         </div>
         <div className="acts">
-          <button onClick={() => void api.snooze(note.id, 15)}>Snooze</button>
+          <button onClick={() => void api.snooze(note.id, 15)} title="back in 15 minutes">In a bit</button>
           <button className="p" onClick={(e) => {
             paperBurst(e.clientX, e.clientY);
             void api.done(note.id);
@@ -254,6 +249,7 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
     else setText(note.text);
   };
   const nextColor = COLORS[(COLORS.indexOf(note.color) + 1) % COLORS.length];
+  const aside = editing ? null : marginNote(note, now);
   return (
     <div className={`wn ${editing ? 'editing' : ''}`}>
       <span className="wn-hint">{editing ? 'enter to save · esc to cancel' : 'double-click to edit'}</span>
@@ -305,6 +301,12 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
           {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
         </div>
       </Paper>
+      {aside && (
+        <div className="margin-note hand">
+          <svg viewBox="0 0 26 16" aria-hidden><path d="M24 2C17 3 9 6 4 13m0 0l-.5-5m.5 5l5-1.5" /></svg>
+          {aside}
+        </div>
+      )}
     </div>
   );
 }
@@ -324,7 +326,12 @@ function Habits({ notes, now, settings }: { notes: Note[]; now: Date; settings: 
           ['change', 'double-click a card, or ✎'],
           ['stop', '✕ on a card'],
         ]}
-        action={<button className="nb sm" onClick={() => open({ repeat: { kind: 'interval', minutes: 120 }, workOnly: true })}><svg viewBox="0 0 12 12" className="nb-plus"><path d="M6 2.5v7M2.5 6h7" /></svg>new habit</button>}
+        action={
+          <div className="vi-side">
+            <Plant streak={Math.max(0, ...notes.map((n) => streak(n.doneDays, now)))} />
+            <button className="nb sm" onClick={() => open({ repeat: { kind: 'interval', minutes: 120 }, workOnly: true })}><svg viewBox="0 0 12 12" className="nb-plus"><path d="M6 2.5v7M2.5 6h7" /></svg>new habit</button>
+          </div>
+        }
       />
       {notes.length === 0 ? (
         <div className="nothing">no habits yet. one small one is plenty to start.</div>

@@ -1,7 +1,8 @@
 'use client';
 
 import { rng } from '@shared/look';
-import type { Settings } from '@shared/types';
+import { useEffect, useState } from 'react';
+import type { Note, Settings } from '@shared/types';
 
 /**
  * Small things that live on the desk around the notes. None of them ask for
@@ -84,35 +85,6 @@ export function CoffeeRing({ now }: { now: Date }) {
   );
 }
 
-/** A pencil resting on the desk, half under the up-next note. Its tip is a little worn. */
-export function Pencil() {
-  return (
-    <svg className="pencil" viewBox="0 0 220 22" aria-hidden>
-      <defs>
-        <linearGradient id="pc-body" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#f3c74f" />
-          <stop offset=".45" stopColor="#e7b23a" />
-          <stop offset=".5" stopColor="#d49d2b" />
-          <stop offset="1" stopColor="#b98522" />
-        </linearGradient>
-        <linearGradient id="pc-ferrule" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#e3e2dc" />
-          <stop offset=".5" stopColor="#a9a79f" />
-          <stop offset="1" stopColor="#8b8981" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="112" cy="19" rx="104" ry="2.4" fill="rgba(40,25,10,.16)" />
-      <rect x="8" y="4" width="16" height="12" rx="3" fill="#e79a9a" />
-      <rect x="22" y="4" width="14" height="12" fill="url(#pc-ferrule)" />
-      <path d="M25 4v12M29 4v12M33 4v12" stroke="rgba(0,0,0,.18)" />
-      <rect x="36" y="4" width="144" height="12" fill="url(#pc-body)" />
-      <path d="M180 4 L204 10 L180 16 Z" fill="#e9cfa5" />
-      <path d="M197 8.2 L206 10 L197 11.8 Z" fill="#3a3632" />
-      <text x="60" y="12.6" fontFamily="DM Sans" fontSize="6.2" fontWeight="700" fill="rgba(60,40,10,.45)" letterSpacing=".6">HB</text>
-    </svg>
-  );
-}
-
 /** Waiting for days: the corner starts to lift, like a note that has been up a while. */
 export function Curl() {
   return <span className="curl" aria-hidden />;
@@ -142,36 +114,6 @@ export function TearCalendar({ now }: { now: Date }) {
         <span className="tc-day hand">{DAYS[now.getDay()]}</span>
       </div>
     </div>
-  );
-}
-
-/**
- * A mug of tea. It steams in the morning and after lunch; click it for a fresh cup.
- * Nothing else happens, it's just nice.
- */
-export function Mug({ now, onRefill, fresh }: { now: Date; onRefill: () => void; fresh: boolean }) {
-  const h = now.getHours();
-  const hot = fresh || h < 11 || (h >= 14 && h < 15) || (h >= 16 && h < 17);
-  return (
-    <button className={`mug ${hot ? 'hot' : ''}`} onClick={onRefill} title={hot ? 'still warm' : 'gone cold. click for a fresh one'} aria-label="tea mug">
-      <svg viewBox="0 0 64 70" aria-hidden>
-        <g className="steam">
-          <path d="M22 24c-4-5 4-8 0-13s3-8 1-11" />
-          <path d="M32 26c-4-6 5-9 1-15s3-7 1-10" />
-          <path d="M42 24c-4-5 4-8 0-13" />
-        </g>
-        <ellipse cx="32" cy="66" rx="24" ry="3" fill="rgba(40,25,10,.16)" />
-        <path d="M48 38c9-1 12 3 11 8s-5 9-12 9" fill="none" stroke="#e9e2d4" strokeWidth="5" />
-        <path d="M48 38c9-1 12 3 11 8s-5 9-12 9" fill="none" stroke="rgba(0,0,0,.12)" strokeWidth="5.5" strokeDasharray="0 0" opacity=".35" />
-        <path d="M10 30h44l-3 30c0 3-3 5-6 5H19c-3 0-6-2-6-5z" fill="#f4efe4" />
-        <path d="M10 30h44l-.6 6H10.6z" fill="rgba(0,0,0,.05)" />
-        <path d="M11.5 44h41l-.5 6h-40z" fill="#c9785a" opacity=".85" />
-        <path d="M16 32 L19 60" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".7" />
-        <ellipse cx="32" cy="30" rx="22" ry="3.6" fill="#e8e0cf" />
-        <ellipse cx="32" cy="30.6" rx="19.5" ry="2.6" fill={hot ? '#a8743f' : '#8c6a45'} />
-        <path d="M10 30h44l-3 30c0 3-3 5-6 5H19c-3 0-6-2-6-5z" fill="none" stroke="rgba(60,40,20,.25)" strokeWidth=".8" />
-      </svg>
-    </button>
   );
 }
 
@@ -274,4 +216,112 @@ export function paperBurst(x: number, y: number) {
       { duration: 900 + Math.random() * 400, easing: 'cubic-bezier(.2,.7,.4,1)' },
     ).onfinish = () => el.remove();
   }
+}
+
+function hashOf(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+/**
+ * A handwritten aside under a note that has been waiting a long time.
+ * Never a warning: it says the note can wait, or asks gently if it's still needed.
+ */
+export function marginNote(note: Note, now: Date): string | null {
+  if (note.state === 'done') return null;
+  const pick = (xs: string[]) => xs[hashOf(note.id) % xs.length];
+  const due = note.dueAt ? new Date(note.dueAt).getTime() : null;
+  if (note.state === 'due' && due && now.getTime() - due > 2 * 3_600_000) {
+    return pick(['still here when you\'re ready', 'no rush, it\'ll keep', 'whenever you get a minute']);
+  }
+  const age = now.getTime() - new Date(note.createdAt).getTime();
+  if (note.state === 'waiting' && !due && age > 5 * 86_400_000) {
+    return pick(['been up here a while. still needed?', 'an old friend of the wall', 'maybe give it a time?']);
+  }
+  return null;
+}
+
+/** What an empty list says. Changes with the time of day and with what you've done. */
+export function emptyLine(list: 'today' | 'later', now: Date, doneToday: number): string {
+  const h = now.getHours();
+  if (list === 'later') return ['nothing later. clean slate.', 'later is wide open.', 'nothing waiting down the line.'][dayKeyNum(now) % 3];
+  if (doneToday >= 3) return 'all done for today. that was a good one.';
+  if (doneToday > 0) return "that's everything for today.";
+  if (h < 12) return 'a quiet morning. nothing pinned for today yet.';
+  if (h < 17) return 'nothing else today. enjoy the space.';
+  return "that's all for today.";
+}
+
+/** True the first time something is seen today (kept per device), so it stays a small surprise. */
+export function useOncePerDay(name: string): boolean {
+  const [first, setFirst] = useState(false);
+  useEffect(() => {
+    const key = `once:${name}`;
+    const today = String(dayKeyNum(new Date()));
+    try {
+      if (localStorage.getItem(key) !== today) {
+        localStorage.setItem(key, today);
+        setFirst(true);
+      }
+    } catch {
+      // storage off: just skip the moment
+    }
+  }, [name]);
+  return first;
+}
+
+/**
+ * Festival days, from the Indian calendar (they move every year, so they are listed).
+ * Diwali gets a toran of mango leaves and marigolds for three days; Holi gets soft colour bunting.
+ */
+const FESTIVALS: Record<string, 'diwali' | 'holi'> = {
+  '2026-11-07': 'diwali', '2026-11-08': 'diwali', '2026-11-09': 'diwali',
+  '2027-10-28': 'diwali', '2027-10-29': 'diwali', '2027-10-30': 'diwali',
+  '2028-10-16': 'diwali', '2028-10-17': 'diwali', '2028-10-18': 'diwali',
+  '2027-03-22': 'holi', '2027-03-23': 'holi', '2028-03-11': 'holi',
+};
+
+export function festivalOf(now: Date): 'diwali' | 'holi' | null {
+  if (typeof window !== 'undefined') {
+    const q = new URLSearchParams(window.location.search).get('festival');
+    if (q === 'diwali' || q === 'holi') return q;
+  }
+  const k = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return FESTIVALS[k] ?? null;
+}
+
+/** A garland strung across the top of the wall on festival days. */
+export function Garland({ now }: { now: Date }) {
+  const f = festivalOf(now);
+  if (!f) return null;
+  const n = 33;
+  const pts = Array.from({ length: n }, (_, i) => {
+    const x = 20 + (i * 960) / (n - 1);
+    const sag = Math.sin((i / (n - 1)) * Math.PI) * 14;
+    return { x, y: 6 + sag };
+  });
+  const string = `M0 4 Q500 ${6 + 14 * 2} 1000 4`;
+  return (
+    <svg className={`garland g-${f}`} viewBox="0 0 1000 48" preserveAspectRatio="xMidYMin meet" aria-label={f === 'diwali' ? 'happy diwali' : 'happy holi'}>
+      <path className="g-string" d={string} />
+      {pts.map((p, i) =>
+        f === 'diwali' ? (
+          <g key={i} transform={`translate(${p.x} ${p.y})`} style={{ animationDelay: `${i * 0.04}s` }} className="g-item">
+            {i % 2 ? (
+              <path className="leaf" transform={`rotate(${(i % 4) - 2})`} d="M0 0 C-5 6 -4.5 15 0 21 C4.5 15 5 6 0 0Z" />
+            ) : (
+              <g className="marigold">
+                <circle r="6" />
+                <circle r="3.9" className="m2" />
+                <circle r="1.7" className="m3" />
+              </g>
+            )}
+          </g>
+        ) : (
+          <path key={i} className={`flag f${i % 5} g-item`} style={{ animationDelay: `${i * 0.04}s` }} d={`M${p.x - 10} ${p.y} L${p.x + 10} ${p.y} L${p.x} ${p.y + 20}Z`} />
+        ),
+      )}
+    </svg>
+  );
 }

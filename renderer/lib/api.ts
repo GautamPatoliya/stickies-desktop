@@ -34,11 +34,12 @@ function mockBridge(): Bridge {
     { text: "write tomorrow's top 3", dueAt: at(400), repeat: { kind: 'workdays' }, paper: 'grid' },
     { text: 'submit expense claims', dueAt: at(60 * 60), repeat: { kind: 'none' }, paper: 'kraft' },
     { text: 'quarterly goals check-in', dueAt: at(60 * 90), repeat: { kind: 'none' }, paper: 'card' },
+    { text: 'tidy up the onboarding doc', dueAt: null, repeat: { kind: 'none' }, paper: 'sticky' },
   ];
   let notes: Note[] = seed.map((d) => createNote(d, settings));
   // a few days of history so the habits screen has stamps to show (mock only)
   const ago = (d: number) => { const x = new Date(now - d * 86_400_000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-  notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneDays: [ago(5), ago(3), ago(2), ago(1)] } : n.text.startsWith('write tomorrow') ? { ...n, doneDays: [ago(6)] } : n.text.startsWith('reply to the client') ? { ...n, createdAt: new Date(now - 4 * 86_400_000).toISOString() } : n));
+  notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneDays: [ago(5), ago(3), ago(2), ago(1)] } : n.text.startsWith('write tomorrow') ? { ...n, doneDays: [ago(6)] } : n.text.startsWith('reply to the client') ? { ...n, createdAt: new Date(now - 4 * 86_400_000).toISOString() } : n.text.startsWith('tidy up') ? { ...n, createdAt: new Date(now - 6 * 86_400_000).toISOString() } : n));
   // ?due=N previews N notes already on the desktop (mock only)
   const demoDue = Number(new URLSearchParams(location.search).get('due') ?? 0);
   notes = notes.map((n, i) => (i < demoDue ? { ...n, state: 'due' as const, dueAt: at(-i * 20) } : n));

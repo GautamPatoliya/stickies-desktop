@@ -187,7 +187,8 @@ function DeskNote({
   const away = side === 'right' ? 1 : -1;
   const due = note.dueAt ? new Date(note.dueAt) : new Date();
   const days = streak(note.doneDays, new Date());
-  const presets = snoozePresets();
+  const settings = useSettings();
+  const presets = snoozePresets(new Date(), settings ?? undefined);
   // a note left waiting moves now and then, like paper near an open window
   const [breezy, setBreezy] = useState(false);
   useEffect(() => {
@@ -335,7 +336,7 @@ function DeskNote({
               {after > 1 && <span className="hand">day {after}</span>}
             </div>
           )}
-          {note.snoozeCount > 1 && <p>snoozed {note.snoozeCount}×, no rush.</p>}
+          {note.snoozeCount > 1 && <p>{note.snoozeCount >= 5 ? 'this one keeps coming back. tomorrow morning?' : note.snoozeCount >= 3 ? 'still on your mind. that\'s okay.' : 'no rush, it\'ll keep.'}</p>}
 
           <AnimatePresence mode="wait" initial={false}>
             {snoozing ? (

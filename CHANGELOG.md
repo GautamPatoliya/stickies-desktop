@@ -2,6 +2,12 @@
 
 ## 0.1.0 - 2026-12-09
 
+* The desk is calmer: the mug and pencil are gone, and the plant now lives in Habits, where it grows with your streak.
+* Notes that have waited a long time get a small handwritten aside ("still here when you're ready", "been up here a while. still needed?").
+* Empty lists say something that fits the time of day and what you've done.
+* Snooze offers office-day choices: in 15 min, in an hour, after lunch, before you leave, tomorrow morning. Snoozing the same note again gets kinder words, not a count.
+* Your greeting writes itself in once a day, not every time.
+* Diwali brings a toran of mango leaves and marigolds across the wall; Holi brings soft colour bunting.
 * Fixed: the note in the composer sometimes didn't appear. It now flies out of the New note button and always lands fully visible, however fast you open and close.
 * Fixed a console error when closing the composer.
 * The desk: a tear-off calendar, a mug of tea that steams in the morning and after lunch (click it for a fresh cup), a small plant that grows a leaf for every day of your best habit streak, a pen doodle in the margin that changes daily, and a warm desk-lamp glow in the evening.
