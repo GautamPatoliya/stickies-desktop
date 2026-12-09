@@ -27,7 +27,7 @@ const COLOR_WORDS: [NoteColor, RegExp][] = [
   ['butter', /\b(pay|bill|rent|emi|recharge|renew|bank)\b/i],
 ];
 
-/** A color the words suggest ("call mom" → peach, "water" → mint), or null. */
+/** A color the words suggest ("stand-up" → pink, "water" → mint), or null. */
 export function colorFromWords(text: string): NoteColor | null {
   for (const [c, re] of COLOR_WORDS) if (re.test(text)) return c;
   return null;
@@ -124,7 +124,7 @@ export function describeWhen(due: Date | null, repeat: Repeat, now = new Date())
   return parts.join(' · ') || 'no time yet';
 }
 
-/** Offline plain-language parsing: "call mom sun 7pm", "water every 2h", "pay bill fri", "in 20". */
+/** Offline plain-language parsing: "standup notes fri 10am", "water every 2h", "send the report at 4pm", "in 20". */
 export function parseInput(input: string, now = new Date()): Parsed {
   const raw = input.trim();
   const { repeat, rest } = extractRepeat(raw);

@@ -230,7 +230,7 @@ const REPEATS: { v: RepeatKind; label: string }[] = [
 ];
 const INTERVALS = [30, 60, 120, 180];
 
-export function WhenPicker({ value: w, onChange, now, onDone, onClear }: { value: When; onChange: (w: When) => void; now: Date; onDone: () => void; onClear: () => void }) {
+export function WhenPicker({ value: w, onChange, now, onDone, onClear, bare = false }: { value: When; onChange: (w: When) => void; now: Date; onDone?: () => void; onClear?: () => void; bare?: boolean }) {
   const today = midnight(now);
   const [cal, setCal] = useState(() => !!w.day && (+w.day - +today) / 86_400_000 > 6);
   const strip = Array.from({ length: 7 }, (_, i) => addDays(today, i));
@@ -330,6 +330,7 @@ export function WhenPicker({ value: w, onChange, now, onDone, onClear }: { value
         </AnimatePresence>
       </section>
 
+      {!bare && (
       <footer>
         <div className="sum">
           <motion.span key={describe(w, now)} className="hand" initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
@@ -340,6 +341,7 @@ export function WhenPicker({ value: w, onChange, now, onDone, onClear }: { value
         <button className="btn ghost" onClick={onClear}>clear</button>
         <button className="btn p" disabled={past} onClick={onDone}>set</button>
       </footer>
+      )}
     </div>
   );
 }

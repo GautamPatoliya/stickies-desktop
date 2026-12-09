@@ -17,7 +17,7 @@ export function createNote(draft: NoteDraft, s: Settings, now = new Date()): Not
     workOnly: draft.workOnly ?? (draft.repeat.kind === 'interval' && isWorkTime(now, s)),
     paper: draft.paper ?? s.defaultPaper,
     color: draft.color ?? guessColor(draft.text),
-    look: randomLook(),
+    look: draft.look ?? randomLook(),
     state: 'waiting',
     snoozeCount: 0,
     createdAt: now.toISOString(),

@@ -29,16 +29,16 @@ function mockBridge(): Bridge {
   const seed: NoteDraft[] = [
     { text: 'submit the design review', dueAt: at(12), repeat: { kind: 'none' }, color: 'butter' },
     { text: 'drink water', dueAt: at(100), repeat: { kind: 'interval', minutes: 120 } },
-    { text: 'call mom', dueAt: at(160), repeat: { kind: 'none' }, paper: 'notebook' },
-    { text: 'gym bag in car', dueAt: at(240), repeat: { kind: 'none' }, color: 'lilac' },
-    { text: 'wind down, no screens', dueAt: at(400), repeat: { kind: 'daily' }, paper: 'grid' },
-    { text: 'pay electricity bill', dueAt: at(60 * 60), repeat: { kind: 'none' }, paper: 'kraft' },
-    { text: "riya's bday gift", dueAt: at(60 * 90), repeat: { kind: 'none' }, paper: 'card' },
+    { text: 'reply to the client thread', dueAt: at(160), repeat: { kind: 'none' }, paper: 'notebook' },
+    { text: 'book a room for friday sync', dueAt: at(240), repeat: { kind: 'none' }, color: 'lilac' },
+    { text: "write tomorrow's top 3", dueAt: at(400), repeat: { kind: 'workdays' }, paper: 'grid' },
+    { text: 'submit expense claims', dueAt: at(60 * 60), repeat: { kind: 'none' }, paper: 'kraft' },
+    { text: 'quarterly goals check-in', dueAt: at(60 * 90), repeat: { kind: 'none' }, paper: 'card' },
   ];
   let notes: Note[] = seed.map((d) => createNote(d, settings));
   // a few days of history so the habits screen has stamps to show (mock only)
   const ago = (d: number) => { const x = new Date(now - d * 86_400_000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-  notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneDays: [ago(5), ago(3), ago(2), ago(1)] } : n.text.startsWith('wind down') ? { ...n, doneDays: [ago(6)] } : n));
+  notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneDays: [ago(5), ago(3), ago(2), ago(1)] } : n.text.startsWith('write tomorrow') ? { ...n, doneDays: [ago(6)] } : n));
   // ?due=N previews N notes already on the desktop (mock only)
   const demoDue = Number(new URLSearchParams(location.search).get('due') ?? 0);
   notes = notes.map((n, i) => (i < demoDue ? { ...n, state: 'due' as const, dueAt: at(-i * 20) } : n));

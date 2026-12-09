@@ -86,6 +86,8 @@ export interface NoteDraft {
   workOnly?: boolean;
   paper?: Paper;
   color?: NoteColor;
+  /** keep the look the composer previewed, so the note on the wall is the one you wrote on */
+  look?: NoteLook;
 }
 
 export interface DaybookProfile {

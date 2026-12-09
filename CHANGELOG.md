@@ -2,6 +2,11 @@
 
 ## 0.1.0 - 2026-12-09
 
+* New note button (or press N): a full-screen composer on a frosted, grainy backdrop. Write on the note, set the time, paper and color beside it. The same composer edits notes and habits.
+* Some notes hang from a push pin instead of tape.
+* Habits and Crumpled explain what they are and how to add, change or undo.
+* Work examples everywhere instead of personal ones.
+* Small touches: a line under Up Next that fits the moment, section counts, a drawn tick when the day is clear, a faint paper grain.
 * The wall packs notes by their real size and reflows smoothly; handwriting shrinks for longer notes and the longest get a wider sheet.
 * Editing a note keeps it exactly the same size; a hint shows "double-click to edit".
 * New notes get varied colors (or pick one in the add bar); change a note's color from the wall.

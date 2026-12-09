@@ -34,6 +34,8 @@ Test runs against throwaway data: `STICKIES_USER_DATA=/tmp/x electron .` (login 
 ## Rules
 
 * Feeling first: paper, not app. Keep the v1.1 look: Caveat for handwriting, DM Sans for UI, soft shadows, no gradients, no glass, no decoration.
+  * One exception, asked for by the owner: the full-screen composer sits on a frosted, grainy blur. The paper itself stays matte.
+* Copy and examples are for office colleagues: work examples (reports, rooms, follow-ups), never personal ones.
 * Notes never steal focus; overlay is click-through except over a note.
 * Never duplicate Daybook's hourly/EOD reminders. Never write into Daybook's data.
 * IPC: add handler in main.ts + method in renderer/lib/api.ts (and the mock) together.

@@ -90,7 +90,7 @@ export default function Capture() {
                   onKeyDown={onKey}
                   spellCheck={false}
                 />
-                <div className="parse">{parsed ? parsed.summary : 'try “call mom at 7pm” or “water every 2h”'}</div>
+                <div className="parse">{parsed ? parsed.summary : 'try “send the report at 4pm” or “water every 2h”'}</div>
                 <div className="foot">
                   <span>↵ stick · esc toss</span>
                   <span>tab · {paper}</span>

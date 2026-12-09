@@ -32,3 +32,14 @@ export function tearPath(seed: number, sides: { bottom?: boolean; right?: boolea
   else pts.push('0 100%');
   return `polygon(${pts.join(',')})`;
 }
+
+const PIN_COLORS = ['#cf5a43', '#2f2a24', '#c49a3a', '#4f7f8c'];
+
+/**
+ * About three in ten notes hang from a push pin instead of tape. Decided by the saved look,
+ * so a note keeps its pin (and pin color) forever; nothing new is stored.
+ */
+export function pinOf(look: NoteLook): string | null {
+  const h = Math.abs(Math.floor(look.tearSeed)) % 1000;
+  return h % 10 < 3 ? PIN_COLORS[Math.floor(h / 10) % PIN_COLORS.length] : null;
+}

@@ -20,7 +20,7 @@ export const STARTERS: Starter[] = [
   { id: 'standup', text: 'stand-up in 5', when: '10:25 am · work days', repeat: { kind: 'workdays' }, at: 10 * 60 + 25, workOnly: false, color: 'peach', on: true },
   { id: 'eyes', text: 'eye break, look far away', when: 'every 20 min at work', repeat: { kind: 'interval', minutes: 20 }, workOnly: true, color: 'sky', on: false },
   { id: 'lunch', text: 'lunch break', when: '1:30 pm · work days', repeat: { kind: 'workdays' }, at: 13 * 60 + 30, workOnly: false, color: 'butter', on: true },
-  { id: 'wind', text: 'wind down, no screens', when: '10:30 pm · daily', repeat: { kind: 'daily' }, at: 22 * 60 + 30, workOnly: false, color: 'pink', on: false },
+  { id: 'top3', text: "write tomorrow's top 3", when: '5:45 pm · work days', repeat: { kind: 'workdays' }, at: 17 * 60 + 45, workOnly: false, color: 'pink', on: false },
 ];
 
 export function firstDue(s: Starter, settings: Settings, now = new Date()): Date {
