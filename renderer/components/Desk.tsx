@@ -137,7 +137,7 @@ export function Plant({ streak }: { streak: number }) {
             className="leaf"
             style={{ animationDelay: `${0.25 + i * 0.07}s` }}
             transform={`translate(30 ${l.y}) rotate(${l.rot})`}
-            d={`M0 0 C${l.side * 3} -${l.len * 0.5} ${l.side * l.len * 0.5} -${l.len} 0 -${l.len} C-${l.side * l.len * 0.2} -${l.len * 0.6} -${l.side * 1} -${l.len * 0.3} 0 0Z`}
+            d={`M0 0 C${l.side * 3} ${-l.len * 0.5} ${l.side * l.len * 0.5} ${-l.len} 0 ${-l.len} C${-l.side * l.len * 0.2} ${-l.len * 0.6} ${-l.side} ${-l.len * 0.3} 0 0Z`}
           />
         ))}
         <path d="M14 58h32l-3 20c0 2-2 3-4 3H21c-2 0-4-1-4-3z" fill="#c57a52" />

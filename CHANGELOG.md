@@ -2,10 +2,11 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Fixed: on the desktop, some of the plant's leaves never drew.
 * Links on notes: paste a link into a note and it shows as a small chip with the site's address. Click it to open it in your browser, from the wall, Up Next or the note on your desktop.
 * Checklists on a note: write steps on their own lines starting with "-" (or "[ ]"). Tick them right on the note; ticking the last one finishes the note. A repeating note's steps come back unticked next time.
 * Notes due at the same time land as one pile on your desktop instead of popping up one after another. Finish the top one and the next comes up from the pile, or click "spread out" to see them all.
-* Copy a note as a picture, or save it as a PNG: hover a note on the wall and use the picture button. Handy for pasting into a chat.
+* A note as a picture: hover a note on the wall and press the picture button. Stickies draws the note fresh from what it says (its paper, tear, tape or pin, handwriting, checklist, link and sticker) at 3× sharpness, never a screenshot, so nothing on screen gets in the way. Preview it on the wall or as just the note on a transparent background, then copy it or save a PNG.
 * Settings → your notes: save a backup of every note and setting in one file, and restore it on a new laptop. Restoring asks first, and keeps a safety copy of what you had.
 * Installing on a Mac: the first time, macOS can't verify the developer. Click Done, then System Settings → Privacy & Security → Open Anyway. Only needed once. (Apple silicon Macs.)
 * New "need a start?" ideas that change with the time of day: things people actually set at work (standup every weekday, clear the inbox at 11, stretch at 4pm, submit timesheet friday 5pm, share today's update at 6pm…), each showing how to write a time or a repeat.

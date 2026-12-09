@@ -809,6 +809,41 @@ main.wall { position: relative; isolation: isolate; }
 .pile-more:hover { background: #fff; }
 .pile-host { position: relative; isolation: isolate; }
 
+/* a note as a picture: built from the note, previewed before copy or save */
+.tools .pic-btn svg rect { fill: none; }
+.pic-scrim { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(43, 38, 32, 0.28); }
+.pic-sheet { position: relative; width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; padding: 18px 20px 16px; border-radius: 18px; background: #fffdf8; border: 1px solid var(--line); box-shadow: 0 30px 70px -30px rgba(43, 38, 32, 0.55), 0 4px 12px -6px rgba(43, 38, 32, 0.2); }
+.pic-sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.pic-sheet h2 { font-size: 28px; line-height: 1; }
+.pic-x { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; }
+.pic-x:hover { background: rgba(43, 38, 32, 0.07); }
+.pic-x svg { width: 12px; height: 12px; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; }
+.pic-stage { flex: 1; min-height: 260px; display: grid; place-items: center; padding: 14px; border-radius: 12px; overflow: auto; background: #efe8dc; }
+.pic-stage.clear { background: repeating-conic-gradient(#f1ece3 0 25%, #faf7f1 0 50%) 0 0 / 16px 16px; }
+.pic-stage img { display: block; max-width: 100%; max-height: calc(100vh - 230px); width: auto; height: auto; object-fit: contain; border-radius: 6px; }
+.pic-stage.wall img { box-shadow: 0 1px 2px rgba(43, 38, 32, 0.12), 0 10px 24px -14px rgba(43, 38, 32, 0.4); }
+.pic-wait { font-size: 22px; color: var(--muted); }
+.pic-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.pic-acts { display: flex; gap: 8px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(43, 38, 32, 0.06); }
+.seg button { position: relative; border: 0; background: none; padding: 6px 12px; border-radius: 999px; font: 500 12.5px 'DM Sans'; color: var(--muted); }
+.seg button.on { color: var(--ink); }
+.seg button i { position: absolute; inset: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(43, 38, 32, 0.16); }
+.seg button span { position: relative; }
+.pic-said { position: absolute; left: 50%; bottom: calc(100% + 12px); translate: -50% 0; padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--paper); font: 500 12.5px 'DM Sans'; white-space: nowrap; }
+.pic-size { margin-top: 8px; font: 500 11px 'DM Sans'; color: var(--muted); text-align: right; }
+
+/* notes due together: one pile on the desktop */
+.pile { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.pile-sheet { position: absolute; inset: 0; border-radius: 3px; background: #fbf8f1; box-shadow: 0 1px 2px rgba(60, 40, 10, 0.12), 0 8px 18px -10px rgba(60, 40, 10, 0.35); }
+.pile-sheet.p-kraft { background: #c9a97c; }
+.pile-sheet.p-grid, .pile-sheet.p-notebook, .pile-sheet.p-card { background: #fffdf8; }
+.pop { isolation: isolate; }
+.pile-more { display: block; margin: 12px auto 0; padding: 5px 12px; border: 0; border-radius: 999px; background: rgba(255, 253, 248, 0.94); box-shadow: 0 2px 8px -2px rgba(40, 25, 10, 0.25); color: var(--ink); font: 500 12px 'DM Sans'; cursor: pointer; }
+.pile-more u { text-decoration-color: rgba(43, 38, 32, 0.35); text-underline-offset: 2px; }
+.pile-more:hover { background: #fff; }
+.pile-host { position: relative; isolation: isolate; }
+
 /* copy / save a note as a picture */
 .tools .share { position: relative; display: inline-flex; }
 .tools .share svg rect, .tools .share svg circle { fill: none; }

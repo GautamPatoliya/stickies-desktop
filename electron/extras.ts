@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell, type IpcMainInvokeEvent } from 'electron';
 import { safeLink } from '../shared/extras';
 import { normalizeNote, normalizeSettings } from '../shared/store';
 import type { Note, Settings } from '../shared/types';
@@ -8,7 +8,6 @@ import type { AppState } from './state';
 
 /** Links, note pictures, backup and restore. */
 
-type Rect = { x: number; y: number; width: number; height: number };
 type Backup = { app: 'stickies'; version: 1; exportedAt: string; notes: Note[]; settings: Settings };
 
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -37,25 +36,26 @@ export function registerExtras(getState: () => AppState) {
     return !!ok;
   });
 
-  // a picture of one note, straight from the window, so it looks exactly like it does on the wall
-  ipcMain.handle('note:image', async (e: IpcMainInvokeEvent, p: { rect: Rect; mode: 'copy' | 'save'; name: string }) => {
+  // a picture of one note, built by the page from the note itself (see renderer/lib/note-image.tsx)
+  ipcMain.handle('note:image', async (e: IpcMainInvokeEvent, p: { png: Uint8Array; mode: 'copy' | 'save'; name: string }) => {
     const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win) return { ok: false };
-    const r = p.rect;
-    const rect = { x: Math.max(0, Math.round(r.x)), y: Math.max(0, Math.round(r.y)), width: Math.round(r.width), height: Math.round(r.height) };
-    if (rect.width < 10 || rect.height < 10) return { ok: false };
-    const img = await win.webContents.capturePage(rect);
+    const buf = Buffer.from(p?.png ?? []);
+    // only a real PNG, and not an absurd one
+    if (buf.length < 8 || buf.length > 40 * 1024 * 1024 || buf.readUInt32BE(0) !== 0x89504e47) return { ok: false };
     if (p.mode === 'copy') {
+      const img = nativeImage.createFromBuffer(buf);
+      if (img.isEmpty()) return { ok: false };
       clipboard.writeImage(img);
       return { ok: true };
     }
-    const res = await dialog.showSaveDialog(win, {
+    const opts = {
       title: 'Save note as a picture',
       defaultPath: path.join(app.getPath('downloads'), `${slug(p.name)}.png`),
       filters: [{ name: 'PNG image', extensions: ['png'] }],
-    });
+    };
+    const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
     if (res.canceled || !res.filePath) return { ok: false, canceled: true };
-    fs.writeFileSync(res.filePath, img.toPNG());
+    fs.writeFileSync(res.filePath, buf);
     return { ok: true, path: res.filePath };
   });
 

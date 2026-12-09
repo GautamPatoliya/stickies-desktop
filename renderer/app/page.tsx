@@ -4,6 +4,7 @@ import { stickerOf } from '@shared/stickers';
 import { mascotFor, Sticker } from '@/components/Stickers';
 import { GapDoodles } from '@/components/Doodles';
 import { Checklist, LinkChip, toggleItem } from '@/components/NoteExtras';
+import { NotePicture } from '@/components/NotePicture';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
@@ -294,42 +295,10 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
   };
   const nextColor = COLORS[(COLORS.indexOf(note.color) + 1) % COLORS.length];
   const aside = editing ? null : marginNote(note, now);
-  // a picture of this note, taken from the window itself
-  const box = useRef<HTMLDivElement>(null);
-  const [shareOpen, setShareOpen] = useState(false);
-  const [flash, setFlash] = useState<string | null>(null);
-  useEffect(() => {
-    if (!flash) return;
-    const t = setTimeout(() => setFlash(null), 2200);
-    return () => clearTimeout(t);
-  }, [flash]);
-  const picture = async (mode: 'copy' | 'save') => {
-    setShareOpen(false);
-    const wn = box.current;
-    const sheet = wn?.querySelector<HTMLElement>('.paper-wrap');
-    if (!wn || !sheet) return;
-    sheet.scrollIntoView({ block: 'nearest' });
-    wn.classList.add('snapping');
-    await new Promise((r) => setTimeout(r, 180));
-    const r = sheet.getBoundingClientRect();
-    const pad = 30;
-    const x = Math.max(0, r.left - pad);
-    const y = Math.max(0, r.top - pad);
-    const rect = { x, y, width: Math.min(window.innerWidth, r.right + pad) - x, height: Math.min(window.innerHeight, r.bottom + pad) - y };
-    const res = await api.noteImage(rect, mode, note.text);
-    wn.classList.remove('snapping');
-    if (res?.mock) setFlash('pictures work in the desktop app');
-    else if (res?.ok) setFlash(mode === 'copy' ? 'copied. paste it anywhere' : 'saved');
-  };
+  const [picture, setPicture] = useState(false);
   return (
-    <div ref={box} className={`wn ${editing ? 'editing' : ''} ${shareOpen ? 'sharing' : ''}`}>
-      <AnimatePresence>
-        {flash && (
-          <motion.span className="wn-flash hand" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            {flash}
-          </motion.span>
-        )}
-      </AnimatePresence>
+    <div className={`wn ${editing ? 'editing' : ''}`}>
+      <AnimatePresence>{picture && <NotePicture note={note} onClose={() => setPicture(false)} />}</AnimatePresence>
       <span className="wn-hint">{editing ? 'enter to save · esc to cancel' : 'double-click to edit'}</span>
       <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : startEdit} sticker={stickerOf(note)}>
         {note.state === 'waiting' && now.getTime() - new Date(note.createdAt).getTime() > 3 * 86_400_000 && <Curl />}
@@ -340,17 +309,9 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
           {note.paper === 'sticky' && (
             <button title="change color" aria-label="change color" className="swatch" style={{ background: `var(--${nextColor})` }} onClick={() => void api.updateNote(note.id, { color: nextColor })} />
           )}
-          <span className="share">
-            <button title="copy or save as a picture" aria-label="picture" aria-expanded={shareOpen} onClick={() => setShareOpen((v) => !v)}>
-              <svg viewBox="0 0 12 12"><rect x="1.8" y="2.6" width="8.4" height="6.8" rx="1.4" /><path d="M2.4 8.6l2.4-2.4 1.6 1.6 1.2-1.2 1.8 1.8" /><circle cx="7.9" cy="4.6" r=".7" /></svg>
-            </button>
-            {shareOpen && (
-              <span className="share-menu" onMouseLeave={() => setShareOpen(false)}>
-                <button onClick={() => void picture('copy')}>copy as picture</button>
-                <button onClick={() => void picture('save')}>save as picture…</button>
-              </span>
-            )}
-          </span>
+          <button className="pic-btn" title="copy or save as a picture" aria-label="picture" onClick={() => setPicture(true)}>
+            <svg viewBox="0 0 12 12"><rect x="1.8" y="2.6" width="8.4" height="6.8" rx="1.4" /><path d="M2.4 8.6l2.4-2.4 1.6 1.6 1.2-1.2 1.8 1.8" /></svg>
+          </button>
           <button title="done" aria-label="done" onClick={(e) => {
             paperBurst(e.clientX, e.clientY);
             void api.done(note.id);

@@ -85,7 +85,22 @@ function mockBridge(): Bridge {
       return true;
     },
     // a browser can't photograph its own page: the real app does this from the window
-    'note:image': () => ({ ok: false, mock: true }),
+    // in a plain browser the picture is still real: copied with the Clipboard API or downloaded
+    'note:image': async (p: { png: Uint8Array; mode: 'copy' | 'save'; name: string }) => {
+      const blob = new Blob([new Uint8Array(p.png)], { type: 'image/png' });
+      if (p.mode === 'copy') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          return { ok: true };
+        } catch {
+          return { ok: false };
+        }
+      }
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${p.name}.png` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      return { ok: true, path: `${p.name}.png` };
+    },
     'data:export': () => {
       const blob = new Blob([JSON.stringify({ app: 'stickies', version: 1, exportedAt: new Date().toISOString(), notes, settings }, null, 2)], { type: 'application/json' });
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'Stickies backup.json' });
@@ -140,7 +155,7 @@ export const api = {
   checkUpdates: () => call<UpdateInfo>('updates:check'),
   installUpdate: () => call('updates:install'),
   openLink: (url: string) => call<boolean>('app:openLink', url),
-  noteImage: (rect: { x: number; y: number; width: number; height: number }, mode: 'copy' | 'save', name: string) => call<SaveResult>('note:image', { rect, mode, name }),
+  noteImage: (png: Uint8Array, mode: 'copy' | 'save', name: string) => call<SaveResult>('note:image', { png, mode, name }),
   exportData: () => call<SaveResult>('data:export'),
   pickBackup: () => call<PickResult>('data:pick'),
   restoreBackup: () => call<SaveResult>('data:restore'),
