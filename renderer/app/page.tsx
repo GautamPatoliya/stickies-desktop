@@ -2,6 +2,7 @@
 
 import { stickerOf } from '@shared/stickers';
 import { mascotFor, Sticker } from '@/components/Stickers';
+import { GapDoodles } from '@/components/Doodles';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
@@ -88,6 +89,7 @@ export default function Wall() {
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
       <main className={`wall ${now.getDay() === 5 ? 'friday' : ''} ${festivalOf(now) ? 'festive' : ''}`} data-light={lightOf(now)}>
+        <GapDoodles seed={`${now.toDateString()}-${view}`} />
         {view === 'wall' && <MarginDoodle now={now} />}
         <Garland now={now} />
         {view === 'wall' && <CoffeeRing now={now} />}
@@ -177,11 +179,14 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
   const big = mins >= 60 ? { n: `${Math.floor(mins / 60)}h`, u: mins % 60 ? `${mins % 60}m` : '' } : { n: String(mins), u: 'min' };
   return (
     <motion.div className="hero" key={note.id} initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
-      <Paper paper={note.paper} color={note.color} look={{ ...note.look, tilt: -2 }} sticker={stickerOf(note)} stickerSize={84}>
+      <Paper paper={note.paper} color={note.color} look={{ ...note.look, tilt: -2 }}>
         <h3 className="hand">{note.text}</h3>
-        <div className="count">
-          {note.state === 'due' ? 'now' : big.n}
-          {note.state !== 'due' && <small> {big.u}</small>}
+        <div className="count-row">
+          <div className="count">
+            {note.state === 'due' ? 'now' : big.n}
+            {note.state !== 'due' && <small> {big.u}</small>}
+          </div>
+          {stickerOf(note) && <Sticker name={stickerOf(note)!} size={76} rotate={(note.look.tearSeed % 20) - 6} className="un-stk" />}
         </div>
         <div className="bar"><i style={{ width: `${note.state === 'due' ? 100 : pct}%` }} /></div>
         <div className="t">

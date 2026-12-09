@@ -43,7 +43,7 @@ export function Paper({ paper, color, look, className = '', tilt = true, style, 
   const holder = hold === 'pin' ? <Pin color={look.pinColor} x={look.tapeX} /> : hold === 'clip' ? <Clip x={look.tapeX} /> : null;
   const stk = sticker ? <Sticker key={sticker} name={sticker} size={stickerSize} rotate={((look.tearSeed % 30) - 15)} className="note-stk" /> : null;
   const sheet = (
-    <div className={`paper p-${paper} hold-${hold} ${className}`} style={vars} onDoubleClick={onDoubleClick}>
+    <div className={`paper p-${paper} hold-${hold} ${sticker ? 'has-stk' : ''} ${className}`} style={vars} onDoubleClick={onDoubleClick}>
       {children}
     </div>
   );

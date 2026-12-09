@@ -12,6 +12,7 @@ import {
   type UpdateInfo,
 } from "@/lib/api";
 import { Shell } from "@/components/Shell";
+import { GapDoodles } from "@/components/Doodles";
 import { PaperPicker } from "@/components/PaperPicker";
 import { TimeField } from "@/components/When";
 import type { Settings } from "@shared/types";
@@ -220,7 +221,8 @@ export default function SettingsPage() {
 
   return (
     <Shell view="settings">
-      <main className="wall">
+      <main className="wall settings-wall">
+        <GapDoodles seed={`${new Date().toDateString()}-settings`} max={3} />
         <header>
           <div>
             <h1>settings</h1>

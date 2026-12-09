@@ -2,6 +2,10 @@
 
 ## 0.1.0 - 2026-12-09
 
+* Pressed doodles: the wall's empty spots get a few doodles pressed into the paper, no ink, like a blind letterpress (a cloud, a paper plane, a mug, "slow & steady", "brb, focusing"…). They're placed by measuring what's on screen, so they never touch a note, a word or a button, and they change each day.
+* Settings is part of the wall now: its cards are taped up and it gets its own pressed doodles.
+* The logo sticker is full size again, with less empty space above it.
+* Stickers never cover buttons: in Up Next the sticker sits beside the countdown, and on desktop notes it moves to the top corner.
 * Stickers, every day: notes get a hand-drawn sticker from what they say (water, coffee or chai, reading and docs, plans and goals, focus and deadlines, winding down). Pick another one or none in the composer; it appears on the note as you type.
 * Meet the mascot: a little sticky-note ghost. It sits by your greeting with a coffee in the morning, waves through the day and falls asleep after work. It's also the app's logo.
 * A candle lights up beside the line under Up Next in the last hour of work; at 11:11 an "11:11, make a wish" sticker shows up by the sun.
