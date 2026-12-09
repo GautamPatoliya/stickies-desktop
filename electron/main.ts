@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, dialog } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, shell, Tray, dialog } from 'electron';
 import { DataRoot } from '../shared/store';
 import { completeNote, createNote, restoreNote, snoozeNote, snoozeUntil } from '../shared/notes';
 import { describeWhen } from '../shared/parse';
@@ -10,6 +10,7 @@ import { watchPresence } from './presence';
 import { holdFor, type HoldReason, type PresenceSignals } from '../shared/hold';
 import { readDaybookProfile } from './daybook';
 import { registerExtras } from './extras';
+import { TrayFace } from './tray-face';
 import { checkForUpdates, getUpdateState, installUpdate, setupUpdater } from './updater';
 import { hasRendererExport, rendererOutDir, startStaticServer, UI_PORT } from './static-server';
 
@@ -23,11 +24,13 @@ let wall: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
 let capture: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let face: TrayFace | null = null;
 let quitting = false;
 let shortcutOk = false;
 
 const preload = path.join(__dirname, 'preload.js');
 const asset = (f: string) => path.join(__dirname, 'assets', f);
+const TRAY_DIR = path.join(__dirname, 'assets', 'tray');
 const route = (r: string) => `${baseUrl}${r}`;
 
 // test runs can point at a throwaway data folder: STICKIES_USER_DATA=/tmp/x electron .
@@ -59,7 +62,7 @@ function openWall(r?: string) {
     backgroundColor: '#f4efe6',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: true,
-    icon: asset('app-icon.png'),
+    icon: asset(process.platform === 'darwin' ? 'app-icon.png' : 'app-icon-win.png'),
     webPreferences: { preload, contextIsolation: true },
   });
   void wall.loadURL(route(target));
@@ -160,15 +163,6 @@ function openCapture() {
 
 /* ---------------- tray ---------------- */
 
-function trayImage() {
-  if (process.platform === 'darwin') {
-    const img = nativeImage.createFromPath(asset('trayTemplate.png'));
-    img.setTemplateImage(true);
-    return img;
-  }
-  return nativeImage.createFromPath(asset('tray-32.png')).resize({ width: 16, height: 16 });
-}
-
 function nextNote(): Note | undefined {
   return state.notes
     .filter((n) => n.state === 'waiting' && n.dueAt)
@@ -179,6 +173,7 @@ function refreshTray() {
   if (!tray) return;
   const nx = nextNote();
   const paused = !!state.settings.pausedUntil && new Date(state.settings.pausedUntil) > new Date();
+  face?.setState({ asleep: paused || hold !== null, due: state.notes.some((n) => n.state === 'due') });
   const label = nx ? `next · ${nx.text} · ${describeWhen(new Date(nx.dueAt!), { kind: 'none' })}` : 'nothing coming up';
   const held = hold === 'presenting' ? ', holding notes while you present' : hold === 'focus' ? ', Focus is on' : '';
   tray.setToolTip(`Stickies, ${label}${held}`);
@@ -212,6 +207,7 @@ function registerIpc() {
   ipcMain.handle('notes:create', (_e, d: NoteDraft) => {
     const note = createNote(d, state.settings);
     state.setNotes((l) => [...l, note]);
+    face?.stuck();
     return note;
   });
   ipcMain.handle('notes:update', (_e, p: { id: string; patch: Partial<Note> }) =>
@@ -291,13 +287,19 @@ app.whenReady().then(async () => {
   registerIpc();
   createOverlay();
   createCapture();
-  tray = new Tray(trayImage());
+  tray = new Tray(TrayFace.image(TRAY_DIR));
+  face = new TrayFace(tray, TRAY_DIR);
   if (process.platform !== 'darwin') tray.on('click', () => openWall());
 
   shortcutOk = globalShortcut.register(CAPTURE_SHORTCUT, openCapture);
   if (!shortcutOk) console.warn(`Could not register ${CAPTURE_SHORTCUT}; another app uses it.`);
 
+  // a note that just became due makes the ghost hop (once per note)
+  let dueBefore = new Set(state.notes.filter((n) => n.state === 'due').map((n) => n.id));
   state.onChange(() => {
+    const dueNow = new Set(state.notes.filter((n) => n.state === 'due').map((n) => n.id));
+    if ([...dueNow].some((id) => !dueBefore.has(id))) face?.landed();
+    dueBefore = dueNow;
     syncHold();
     syncOverlay();
     refreshTray();
@@ -321,7 +323,10 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   quitting = true;
 });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  face?.dispose();
+});
 // Lives in the tray: closing windows never quits.
 app.on('window-all-closed', () => undefined);
 app.on('activate', () => openWall());

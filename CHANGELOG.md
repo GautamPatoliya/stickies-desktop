@@ -2,6 +2,8 @@
 
 ## 0.1.0 - 2026-12-09
 
+* New app icon: the Stickies ghost as a sticker on a little piece of the wall. On a Mac it uses Apple's own tile shape and shadow, so it sits right in the Dock and Launchpad (including macOS 26); on Windows it's the sticker on its own, the way Windows icons are shaped. The tiny sizes are redrawn by hand so it stays crisp in Finder lists and the taskbar.
+* The ghost lives in your menu bar (Mac) and tray (Windows) and shows what's going on: awake normally, asleep while notes are held (presenting, Focus, quiet hours, paused), and a dot when notes are waiting on your desk. It hops when a note lands, winks when you stick a new one, and blinks now and then. It never loops, and stays still if your system is set to reduce motion. On a Mac it follows the menu bar's light or dark colour; on Windows it's in colour, sharp at every display scale.
 * Fixed: on the desktop, some of the plant's leaves never drew.
 * Links on notes: paste a link into a note and it shows as a small chip with the site's address. Click it to open it in your browser, from the wall, Up Next or the note on your desktop.
 * Checklists on a note: write steps on their own lines starting with "-" (or "[ ]"). Tick them right on the note; ticking the last one finishes the note. A repeating note's steps come back unticked next time.
