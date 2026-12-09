@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
-import { api, fmtTime, useNotes, useSettings } from '@/lib/api';
+import { api, fmtTime, useNotes, usePresence, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
 import { streak } from '@shared/recur';
@@ -20,16 +20,22 @@ export default function Overlay() {
   const [active, setActive] = useState<string | null>(null);
   const over = useRef(false);
   const dragging = useRef(false);
+  const hold = usePresence();
+  // in quiet hours / Focus, notes wait in a tab at the edge; a click brings them out until you look away
+  const [peek, setPeek] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.add('clear');
   }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('evening', hold === 'quiet');
+    if (!hold) setPeek(false);
+  }, [hold]);
 
-  const paused = !!settings?.pausedUntil && new Date(settings.pausedUntil) > new Date();
-  const due = paused
-    ? []
-    : notes.filter((n) => n.state === 'due').sort((a, b) => +new Date(a.dueAt ?? 0) - +new Date(b.dueAt ?? 0));
-  const visible = due.slice(0, MAX_VISIBLE);
+  const due = notes.filter((n) => n.state === 'due').sort((a, b) => +new Date(a.dueAt ?? 0) - +new Date(b.dueAt ?? 0));
+  // presenting: nothing on screen at all, not even the tab
+  const tucked = hold === 'presenting' || (!!hold && !peek);
+  const visible = tucked ? [] : due.slice(0, MAX_VISIBLE);
   const stacked = visible.filter((n) => !n.pin);
   const pinned = visible.filter((n) => n.pin);
   const waited = due.filter((n) => n.dueAt && Date.now() - +new Date(n.dueAt) > 15 * 60_000).length;
@@ -39,7 +45,10 @@ export default function Overlay() {
     if (!v && dragging.current) return;
     if (over.current === v) return;
     over.current = v;
-    if (!v) setActive(null);
+    if (!v) {
+      setActive(null);
+      setPeek(false);
+    }
     void api.overlayHover(v);
   };
 
@@ -64,6 +73,7 @@ export default function Overlay() {
 
   const common = {
     side,
+    tucked,
     onLeave: leave,
     onHover: hover,
     onActivate: activate,
@@ -77,7 +87,7 @@ export default function Overlay() {
   return (
     <div className="overlay">
       <div className={`stack ${side}`}>
-        {waited > 1 && (
+        {!tucked && waited > 1 && (
           <motion.div className="waited" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
             {waited} notes waited for you
           </motion.div>
@@ -87,8 +97,29 @@ export default function Overlay() {
             <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} {...common} />
           ))}
         </AnimatePresence>
-        {due.length > MAX_VISIBLE && <div className="more">+{due.length - MAX_VISIBLE} more on your wall</div>}
+        {!tucked && due.length > MAX_VISIBLE && <div className="more">+{due.length - MAX_VISIBLE} more on your wall</div>}
       </div>
+      <AnimatePresence>
+        {tucked && hold !== 'presenting' && due.length > 0 && (
+          <motion.button
+            key="tab"
+            className={`edge-tab ${side}`}
+            initial={{ x: 60 * (side === 'right' ? 1 : -1), opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 60 * (side === 'right' ? 1 : -1), opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 240, damping: 24 }}
+            onMouseEnter={() => hover(true)}
+            onMouseLeave={() => hover(false)}
+            onClick={() => setPeek(true)}
+            title={hold === 'focus' ? 'Focus is on. Your notes are waiting here.' : 'Quiet hours. Your notes are waiting here.'}
+          >
+            <motion.span key={due.length} className="hand" initial={{ rotate: -6 }} animate={{ rotate: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 8 }}>
+              {due.length}
+            </motion.span>
+            <small>{due.length === 1 ? 'note' : 'notes'}</small>
+          </motion.button>
+        )}
+      </AnimatePresence>
       <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
         {pinned.map((n) => (
           <DeskNote key={n.id} note={n} index={0} leaving={leaving[n.id]} active={active === n.id} {...common} />
@@ -102,6 +133,7 @@ function DeskNote({
   note,
   index,
   side,
+  tucked,
   leaving,
   active,
   onLeave,
@@ -114,6 +146,7 @@ function DeskNote({
   note: Note;
   index: number;
   side: 'left' | 'right';
+  tucked: boolean;
   leaving?: Leave;
   active: boolean;
   onLeave: (id: string, how: Leave, action: () => Promise<unknown>) => void;
@@ -160,8 +193,10 @@ function DeskNote({
   });
 
   // done: scrunch into a ball, then toss up toward the tray; snooze: fold and slide off the edge
-  const exit =
-    leaving === 'snooze'
+  // tucked away (presenting / quiet): slip off the edge quietly, never the done scrunch
+  const exit = !leaving && tucked
+    ? { x: 300 * away, opacity: 0, transition: { duration: 0.25, ease: 'easeIn' as const } }
+    : leaving === 'snooze'
       ? { x: 340 * away, scaleY: 0.12, rotate: 8 * away, opacity: 0, transition: { duration: 0.5, ease: [0.5, 0, 0.75, 0] as const } }
       : {
           scale: [1, 0.55, 0.22, 0.18],

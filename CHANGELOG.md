@@ -13,4 +13,6 @@
 * Drag a note anywhere on your screen and it stays there until you finish it.
 * Click a note to use the keyboard: D done, S snooze, 1–4 pick a time, Esc lets go.
 * Notes lift a little under your mouse, and one left waiting sways now and then.
+* No pop-ups while you present: notes stay hidden during a full-screen app, a Zoom screen share (or Windows presentation mode) and arrive afterwards. Use the tray's pause for shares Stickies can't see.
+* In quiet hours and Focus / Do Not Disturb (Mac), notes wait in a small tab at the screen edge; click it to see them. Quiet hours look a little warmer.
 * Pause notes for an hour from the tray when you are presenting.

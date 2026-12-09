@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { HoldReason } from '@shared/hold';
 import { completeNote, createNote, restoreNote, snoozeNote, snoozeUntil } from '@shared/notes';
 import { DEFAULT_SETTINGS, type DaybookProfile, type Note, type NoteDraft, type Settings, type UpdateState } from '@shared/types';
 
@@ -47,6 +48,8 @@ function mockBridge(): Bridge {
   const upd = (id: string, fn: (n: Note) => Note) => setNotes(notes.map((n) => (n.id === id ? fn(n) : n)));
   const handlers: Record<string, (p: any) => unknown> = {
     'notes:list': () => notes,
+    // ?hold=quiet|focus|presenting previews held notes (mock only)
+    'presence:get': () => new URLSearchParams(location.search).get('hold'),
     'notes:create': (d: NoteDraft) => {
       const n = createNote(d, settings);
       setNotes([...notes, n]);
@@ -104,6 +107,7 @@ export const api = {
   overlayHover: (over: boolean) => call('overlay:hover', over),
   overlayIdle: () => call('overlay:idle'),
   overlayFocus: () => call('overlay:focus'),
+  presence: () => call('presence:get') as Promise<HoldReason | null>,
   pin: (id: string, pin: { x: number; y: number } | null) => call('notes:update', { id, patch: { pin } }),
   openCapture: () => call('capture:open'),
   hideCapture: () => call('capture:hide'),
@@ -129,6 +133,16 @@ export function useSettings(): Settings | null {
     return api.on('settings:changed', (n) => setS(n as Settings));
   }, []);
   return s;
+}
+
+/** Why notes are holding back right now (presenting, focus, quiet) or null. */
+export function usePresence(): HoldReason | null {
+  const [h, setH] = useState<HoldReason | null>(null);
+  useEffect(() => {
+    void api.presence().then((v) => setH(v ?? null));
+    return api.on('presence:changed', (v) => setH((v as HoldReason | null) ?? null));
+  }, []);
+  return h;
 }
 
 /** Re-render every `ms` so countdowns and "in 2h" labels stay true. */

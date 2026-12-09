@@ -4,8 +4,10 @@ import { DataRoot } from '../shared/store';
 import { completeNote, createNote, restoreNote, snoozeNote, snoozeUntil } from '../shared/notes';
 import { describeWhen } from '../shared/parse';
 import type { Note, NoteDraft, Settings } from '../shared/types';
-import { AppState } from './state';
+import { AppState, broadcast } from './state';
 import { startScheduler } from './scheduler';
+import { watchPresence } from './presence';
+import { holdFor, type HoldReason, type PresenceSignals } from '../shared/hold';
 import { readDaybookProfile } from './daybook';
 import { checkForUpdates, getUpdateState, installUpdate, setupUpdater } from './updater';
 import { hasRendererExport, rendererOutDir, startStaticServer, UI_PORT } from './static-server';
@@ -94,10 +96,22 @@ function createOverlay() {
   screen.on('display-metrics-changed', () => overlay?.setBounds(screen.getPrimaryDisplay().workArea));
 }
 
+let signals: PresenceSignals = { presenting: false, focus: false };
+let hold: HoldReason | null = null;
+
+/** Recomputes why notes are holding back; tells every window when it changes. */
+function syncHold() {
+  const next = holdFor(new Date(), state.settings, signals);
+  if (next === hold) return;
+  hold = next;
+  broadcast('presence:changed', hold);
+  refreshTray();
+}
+
 function syncOverlay() {
   if (!overlay || overlay.isDestroyed()) return;
-  const paused = !!state.settings.pausedUntil && new Date(state.settings.pausedUntil) > new Date();
-  const hasDue = !paused && state.notes.some((n) => n.state === 'due');
+  // the overlay itself decides how to show held notes (hidden while presenting, edge tab in quiet / focus)
+  const hasDue = state.notes.some((n) => n.state === 'due');
   if (hasDue && !overlay.isVisible()) overlay.showInactive();
 }
 
@@ -159,7 +173,8 @@ function refreshTray() {
   const nx = nextNote();
   const paused = !!state.settings.pausedUntil && new Date(state.settings.pausedUntil) > new Date();
   const label = nx ? `next · ${nx.text} · ${describeWhen(new Date(nx.dueAt!), { kind: 'none' })}` : 'nothing coming up';
-  tray.setToolTip(`Stickies, ${label}`);
+  const held = hold === 'presenting' ? ', holding notes while you present' : hold === 'focus' ? ', Focus is on' : '';
+  tray.setToolTip(`Stickies, ${label}${held}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label, enabled: false },
@@ -186,6 +201,7 @@ function refreshTray() {
 
 function registerIpc() {
   ipcMain.handle('notes:list', () => state.notes);
+  ipcMain.handle('presence:get', () => hold);
   ipcMain.handle('notes:create', (_e, d: NoteDraft) => {
     const note = createNote(d, state.settings);
     state.setNotes((l) => [...l, note]);
@@ -274,9 +290,16 @@ app.whenReady().then(async () => {
   if (!shortcutOk) console.warn(`Could not register ${CAPTURE_SHORTCUT}; another app uses it.`);
 
   state.onChange(() => {
+    syncHold();
     syncOverlay();
     refreshTray();
   });
+  const stopPresence = watchPresence((sig) => {
+    signals = sig;
+    syncHold();
+  });
+  app.on('will-quit', stopPresence);
+  setInterval(syncHold, 30_000); // quiet hours start and end on the clock
   startScheduler(state);
   syncOverlay();
   refreshTray();

@@ -5,6 +5,7 @@ import { nextOccurrence, catchUp, streak, isQuietTime } from './recur';
 import { completeNote, createNote, snoozeNote } from './notes';
 import { DEFAULT_SETTINGS, type Settings } from './types';
 import { firstDue, STARTERS } from './starters';
+import { holdFor } from './hold';
 import { isWorkTime } from './recur';
 
 // Tuesday 8 Dec 2026, 4:18 pm local
@@ -103,4 +104,16 @@ test('a pinned note forgets its spot once done or snoozed', () => {
   const n = { ...createNote({ text: 'x', dueAt: new Date().toISOString(), repeat: { kind: 'none' } }, s), pin: { x: 40, y: 60 } };
   assert.equal(completeNote(n, s).pin, null);
   assert.equal(snoozeNote(n, 15).pin, null);
+});
+
+test('hold: presenting beats focus beats quiet hours', () => {
+  const s = { ...DEFAULT_SETTINGS, pausedUntil: null };
+  const day = new Date(2026, 11, 8, 15, 0);
+  const night = new Date(2026, 11, 8, 23, 0);
+  const none = { presenting: false, focus: false };
+  assert.equal(holdFor(day, s, none), null);
+  assert.equal(holdFor(night, s, none), 'quiet');
+  assert.equal(holdFor(night, s, { presenting: false, focus: true }), 'focus');
+  assert.equal(holdFor(day, s, { presenting: true, focus: true }), 'presenting');
+  assert.equal(holdFor(day, { ...s, pausedUntil: new Date(day.getTime() + 60_000).toISOString() }, none), 'presenting');
 });
