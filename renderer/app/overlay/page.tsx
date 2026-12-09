@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react';
+import { flushSync } from 'react-dom';
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, type PanInfo } from 'motion/react';
 import { api, fmtTime, useNotes, usePresence, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
@@ -36,21 +37,27 @@ export default function Overlay() {
   // presenting: nothing on screen at all, not even the tab
   const tucked = hold === 'presenting' || (!!hold && !peek);
   const visible = tucked ? [] : due.slice(0, MAX_VISIBLE);
-  const stacked = visible.filter((n) => !n.pin);
-  const pinned = visible.filter((n) => n.pin);
   const waited = due.filter((n) => n.dueAt && Date.now() - +new Date(n.dueAt) > 15 * 60_000).length;
   const side: 'left' | 'right' = settings?.arrive === 'top-left' ? 'left' : 'right';
 
-  const hover = (v: boolean) => {
+  // `tuck`: leaving a note after a peek puts the notes back in their tab; leaving the tab itself must not
+  const hover = (v: boolean, tuck = true) => {
     if (!v && dragging.current) return;
     if (over.current === v) return;
     over.current = v;
     if (!v) {
       setActive(null);
-      setPeek(false);
+      if (tuck) setPeek(false);
     }
     void api.overlayHover(v);
   };
+
+  // a peek you never touch tucks itself back
+  useEffect(() => {
+    if (!peek) return;
+    const t = setTimeout(() => !over.current && setPeek(false), 10_000);
+    return () => clearTimeout(t);
+  }, [peek]);
 
   const leave = (id: string, how: Leave, action: () => Promise<unknown>) => {
     setLeaving((l) => ({ ...l, [id]: how }));
@@ -66,9 +73,12 @@ export default function Overlay() {
   };
 
   const pinAt = (id: string, x: number, y: number) => {
-    const cx = Math.round(Math.min(Math.max(x, 8), window.innerWidth - NOTE_W - 8));
-    const cy = Math.round(Math.min(Math.max(y, 8), window.innerHeight - 140));
-    void api.pin(id, { x: cx, y: cy });
+    const at = {
+      x: Math.round(Math.min(Math.max(x, 8), window.innerWidth - NOTE_W - 8)),
+      y: Math.round(Math.min(Math.max(y, 8), window.innerHeight - 140)),
+    };
+    void api.pin(id, at);
+    return at;
   };
 
   const common = {
@@ -93,7 +103,8 @@ export default function Overlay() {
           </motion.div>
         )}
         <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
-          {stacked.map((n, i) => (
+          {/* one list for stacked and pinned notes: pinning must never unmount a note (that would play its exit) */}
+          {visible.map((n, i) => (
             <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} {...common} />
           ))}
         </AnimatePresence>
@@ -109,7 +120,7 @@ export default function Overlay() {
             exit={{ x: 60 * (side === 'right' ? 1 : -1), opacity: 0 }}
             transition={{ type: 'spring', stiffness: 240, damping: 24 }}
             onMouseEnter={() => hover(true)}
-            onMouseLeave={() => hover(false)}
+            onMouseLeave={() => hover(false, false)}
             onClick={() => setPeek(true)}
             title={hold === 'focus' ? 'Focus is on. Your notes are waiting here.' : 'Quiet hours. Your notes are waiting here.'}
           >
@@ -119,11 +130,6 @@ export default function Overlay() {
             <small>{due.length === 1 ? 'note' : 'notes'}</small>
           </motion.button>
         )}
-      </AnimatePresence>
-      <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
-        {pinned.map((n) => (
-          <DeskNote key={n.id} note={n} index={0} leaving={leaving[n.id]} active={active === n.id} {...common} />
-        ))}
       </AnimatePresence>
     </div>
   );
@@ -154,11 +160,16 @@ function DeskNote({
   onActivate: (id: string) => void;
   onRelease: () => void;
   onDrag: (v: boolean) => void;
-  onPin: (id: string, x: number, y: number) => void;
+  onPin: (id: string, x: number, y: number) => { x: number; y: number };
 }) {
   const [snoozing, setSnoozing] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const base = useRef({ x: 0, y: 0 });
+  // drag offset; zeroed the moment the note takes its pinned spot so it doesn't jump
+  const dx = useMotionValue(0);
+  const dy = useMotionValue(0);
+  const [pin, setPin] = useState(note.pin);
+  useEffect(() => setPin(note.pin), [note.pin]);
   const still = useReducedMotion();
   const away = side === 'right' ? 1 : -1;
   const due = note.dueAt ? new Date(note.dueAt) : new Date();
@@ -210,6 +221,10 @@ function DeskNote({
 
   // where the note sits right now, ignoring transforms (tilt, drag offset)
   const measure = () => {
+    if (pin) {
+      base.current = { ...pin };
+      return;
+    }
     const n = el.current;
     const parent = n?.offsetParent as HTMLElement | null;
     if (!n || !parent) return;
@@ -219,15 +234,18 @@ function DeskNote({
   const dropped = (_e: unknown, info: PanInfo) => {
     onDrag(false);
     if (Math.hypot(info.offset.x, info.offset.y) < 6) return;
-    onPin(note.id, base.current.x + info.offset.x, base.current.y + info.offset.y);
+    const at = onPin(note.id, base.current.x + info.offset.x, base.current.y + info.offset.y);
+    flushSync(() => setPin(at));
+    dx.set(0);
+    dy.set(0);
   };
 
   return (
     <motion.div
       ref={el}
-      className={`pop${note.pin ? ' pinned' : ''}${active ? ' active' : ''}`}
-      layout={!note.pin}
-      style={{ originY: 0, ...(note.pin ? { left: note.pin.x, top: note.pin.y } : {}) }}
+      className={`pop${pin ? ' pinned' : ''}${active ? ' active' : ''}`}
+      layout={!pin}
+      style={{ x: dx, y: dy, originY: 0, ...(pin ? { left: pin.x, top: pin.y } : {}) }}
       initial={note.pin ? false : { y: -180, x: 30 * away, rotate: -14 * away, opacity: 0 }}
       animate={{ y: 0, x: 0, rotate: note.look.tilt, opacity: 1 }}
       exit={exit}
