@@ -4,8 +4,11 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+// fileURLToPath is required on Windows: URL.pathname is "/D:/..." which
+// otherwise resolves to the broken watch path "D:\D:\...".
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bin = (n) => path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? `${n}.cmd` : n);
 const out = path.join(root, 'dist-electron');
 
