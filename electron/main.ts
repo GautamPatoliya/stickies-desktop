@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, shell, Tray, dialog } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, session, shell, Tray, dialog } from 'electron';
 import { DataRoot } from '../shared/store';
 import { completeNote, createNote, restoreNote, snoozeNote, snoozeUntil } from '../shared/notes';
 import { describeWhen } from '../shared/parse';
@@ -152,9 +153,9 @@ function syncOverlay() {
   if (hasDue) {
     if (!overlay.isVisible()) overlay.showInactive();
     killPhantomTitleBar(overlay);
-  } else if (overlay.isVisible()) {
-    overlay.hide();
   }
+  // The last due note is already gone from the list when Done or Snooze runs,
+  // but the overlay still has to play that note's exit. It hides itself after the exit finishes.
 }
 
 function createCapture() {
@@ -281,13 +282,30 @@ function registerIpc() {
   ipcMain.handle('app:openWall', (_e, r?: string) => openWall(r));
   ipcMain.handle('app:feedback', () => openFeedback());
 
-  ipcMain.handle('overlay:hover', (_e, over: boolean) => {
+  const applyOverlayHover = (over: boolean) => {
     overlay?.setIgnoreMouseEvents(!over, { forward: true });
+    // A non-focusable overlay drops the press on Windows, so Done / Snooze never see it.
+    // Allow focus while the pointer is over a note; the click itself takes focus.
+    if (over) overlay?.setFocusable(true);
     // give keyboard back to whatever the user was in once the mouse leaves the notes
     if (!over && overlay?.isFocusable()) {
       overlay.setFocusable(false);
       killPhantomTitleBar(overlay);
     }
+  };
+  // Applied before the press that follows the pointer entering a note.
+  ipcMain.on('overlay:hover-sync', (e, over: boolean) => {
+    applyOverlayHover(over);
+    e.returnValue = true;
+  });
+  // The sync message already applied this state. Applying it again later can
+  // restore an older hover and make the overlay ignore the mouse while the pointer is on a note.
+  ipcMain.handle('overlay:hover', () => undefined);
+  ipcMain.handle('overlay:cursor', () => {
+    if (!overlay || overlay.isDestroyed()) return null;
+    const point = screen.getCursorScreenPoint();
+    const bounds = overlay.getBounds();
+    return { x: point.x - bounds.x, y: point.y - bounds.y };
   });
   // only after a click on a note: lets D / S / 1-3 / Esc work without notes ever stealing focus on arrival
   ipcMain.handle('overlay:focus', () => {
@@ -333,8 +351,24 @@ function openedHidden() {
 
 /* ---------------- boot ---------------- */
 
+/** Drop cached UI files once per app version so an update cannot keep serving the previous build's flight payloads. */
+async function refreshUiCacheAfterUpdate() {
+  const stampPath = path.join(app.getPath('userData'), 'ui-cache-version');
+  const version = app.getVersion();
+  let stamped = '';
+  try {
+    stamped = fs.readFileSync(stampPath, 'utf8').trim();
+  } catch {
+    stamped = '';
+  }
+  if (stamped === version) return;
+  await session.defaultSession.clearCache();
+  fs.writeFileSync(stampPath, version, 'utf8');
+}
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
+  await refreshUiCacheAfterUpdate();
   if (process.platform === 'darwin') app.dock?.setIcon(asset('app-icon.png'));
   state = new AppState(new DataRoot(app.getPath('userData')));
 

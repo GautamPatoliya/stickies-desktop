@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, type DaybookProfile, type Note, type NoteDraft, type 
 type Bridge = {
   platform: string;
   invoke: (channel: string, payload?: unknown) => Promise<unknown>;
+  sendSync?: (channel: string, payload?: unknown) => unknown;
   on: (channel: string, listener: (...args: unknown[]) => void) => () => void;
 };
 
@@ -149,7 +150,15 @@ export const api = {
   info: () => call<AppInfo>('app:info'),
   openWall: (r?: string) => call('app:openWall', r),
   feedback: () => call('app:feedback'),
-  overlayHover: (over: boolean) => call('overlay:hover', over),
+  overlayHover: (over: boolean) => {
+    // Sync so the overlay stops ignoring the mouse before the press that follows the pointer entering a note.
+    if (window.stickies?.sendSync) {
+      window.stickies.sendSync('overlay:hover-sync', over);
+      return Promise.resolve();
+    }
+    return call('overlay:hover', over);
+  },
+  overlayCursor: () => call<{ x: number; y: number } | null>('overlay:cursor'),
   overlayIdle: () => call('overlay:idle'),
   overlayFocus: () => call('overlay:focus'),
   presence: () => call('presence:get') as Promise<HoldReason | null>,

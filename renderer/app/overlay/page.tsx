@@ -24,6 +24,9 @@ export default function Overlay() {
   const notes = useNotes();
   const settings = useSettings();
   const [leaving, setLeaving] = useState<Record<string, Leave>>({});
+  // A note that comes due again is a new appearance. The exit flag from the last
+  // time it left must not carry over, or Done and Snooze return immediately.
+  const dueBefore = useRef<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
   const over = useRef(false);
   const dragging = useRef(false);
@@ -61,6 +64,17 @@ export default function Overlay() {
   useEffect(() => {
     wasUnder.current = new Set(under.map((n) => n.id));
   });
+  useEffect(() => {
+    const nowDue = new Set(due.map((n) => n.id));
+    const returned = [...nowDue].filter((id) => !dueBefore.current.has(id));
+    dueBefore.current = nowDue;
+    if (!returned.some((id) => leaving[id])) return;
+    setLeaving((current) => {
+      const next = { ...current };
+      for (const id of returned) delete next[id];
+      return next;
+    });
+  }, [notes, leaving]);
   const waited = due.filter((n) => n.dueAt && Date.now() - +new Date(n.dueAt) > 15 * 60_000).length;
   const side: 'left' | 'right' = settings?.arrive === 'top-left' ? 'left' : 'right';
 
@@ -75,6 +89,37 @@ export default function Overlay() {
     }
     void api.overlayHover(v);
   };
+  const hoverRef = useRef(hover);
+  hoverRef.current = hover;
+  // A note can land under a pointer that is not moving. mouseenter does not fire then,
+  // so the overlay keeps ignoring the mouse and the press goes to the window underneath.
+  const watching = visible.length > 0 || (tucked && hold !== 'presenting' && due.length > 0);
+  useEffect(() => {
+    if (!watching) {
+      hoverRef.current(false);
+      return;
+    }
+    let stop = false;
+    let busy = false;
+    const check = async () => {
+      if (stop || busy) return;
+      busy = true;
+      try {
+        const point = await api.overlayCursor();
+        if (stop || !point) return;
+        const el = document.elementFromPoint(point.x, point.y);
+        hoverRef.current(!!el?.closest('.pop, .edge-tab'));
+      } finally {
+        busy = false;
+      }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 50);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [watching]);
 
   // a peek you never touch tucks itself back
   useEffect(() => {
@@ -135,10 +180,20 @@ export default function Overlay() {
             {waited} notes waited for you
           </motion.div>
         )}
-        <AnimatePresence onExitComplete={() => !document.querySelector('.pop') && void api.overlayIdle()}>
+        <AnimatePresence
+          onExitComplete={() => {
+            // The exiting note can still be in the document when this runs, so check again
+            // once it has been removed. The edge tab must stay if notes are only tucked away.
+            const hideIfEmpty = () => {
+              if (!document.querySelector('.pop') && !document.querySelector('.edge-tab')) void api.overlayIdle();
+            };
+            hideIfEmpty();
+            requestAnimationFrame(hideIfEmpty);
+          }}
+        >
           {/* one list for stacked and pinned notes: pinning must never unmount a note (that would play its exit) */}
           {visible.map((n, i) => (
-            <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} pile={n === together[0] ? under : []} fromPile={fromPile.has(n.id)} onSpread={() => setSpread(true)} {...common} />
+            <DeskNote key={n.id} note={n} index={i} leaving={dueBefore.current.has(n.id) ? leaving[n.id] : undefined} active={active === n.id} pile={n === together[0] ? under : []} fromPile={fromPile.has(n.id)} onSpread={() => setSpread(true)} {...common} />
           ))}
         </AnimatePresence>
         {!tucked && shown.length > MAX_VISIBLE && <div className="more">+{shown.length - MAX_VISIBLE} more on your wall</div>}
@@ -328,7 +383,10 @@ function DeskNote({
       onDragEnd={dropped}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
-      onPointerDown={() => onActivate(note.id)}
+      // Activate after the click. Doing it on pointerdown shows the shortcut hint,
+      // which changes the note size; the layout animation then moves Done / Snooze
+      // out from under the pointer before mouseup, so the click lands on the paper.
+      onClick={() => onActivate(note.id)}
     >
       {/* settle: one small swing on the tape after landing */}
       <motion.div

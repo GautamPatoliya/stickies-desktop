@@ -46,6 +46,15 @@ function resolveUnderRoot(root: string, urlPath: string): string | null {
   return null;
 }
 
+function sendFile(res: http.ServerResponse, file: string, status: number, headers: Record<string, string>) {
+  // readFileSync reads the packed asar bytes. createReadStream copies the file
+  // into Temp and later reopens that copy; if the copy is gone, the open throws
+  // ENOENT and the unhandled stream error crashes the main process.
+  const body = fs.readFileSync(file);
+  res.writeHead(status, headers);
+  res.end(body);
+}
+
 function createServer(root: string) {
   return http.createServer((req, res) => {
     try {
@@ -54,8 +63,7 @@ function createServer(root: string) {
       if (!file) {
         const fallback = path.join(root, '404.html');
         if (fs.existsSync(fallback)) {
-          res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-          fs.createReadStream(fallback).pipe(res);
+          sendFile(res, fallback, 404, { 'Content-Type': 'text/html; charset=utf-8' });
           return;
         }
         res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -63,13 +71,16 @@ function createServer(root: string) {
         return;
       }
       const ext = path.extname(file).toLowerCase();
-      res.writeHead(200, {
+      // Only content-hashed files under _next/static keep a stable URL.
+      // Route payloads such as index.txt reuse the same URL after an update;
+      // caching those as immutable makes the next launch request chunks that no longer exist.
+      const hashed = file.includes(`${path.sep}_next${path.sep}static${path.sep}`);
+      sendFile(res, file, 200, {
         'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+        'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
       });
-      fs.createReadStream(file).pipe(res);
     } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
       res.end((err as Error).message);
     }
   });
