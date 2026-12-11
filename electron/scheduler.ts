@@ -11,8 +11,18 @@ function isPaused(state: AppState, now: Date) {
  * Moves notes from waiting → due when their time comes.
  * Repeating notes missed while the PC slept skip ahead (no flood);
  * one-off notes that were missed still land, together, as one pile.
+ *
+ * Wakes on the next due (or pause end) instead of polling every 5s — idle CPU stays
+ * near zero, and notes still land on time.
  */
 export function startScheduler(state: AppState) {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const clear = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+
   const rollMissed = () => {
     const now = new Date();
     let changed = false;
@@ -37,13 +47,39 @@ export function startScheduler(state: AppState) {
     state.setNotes((list) => list.map((n) => (ids.has(n.id) ? { ...n, state: 'due' } : n)));
   };
 
-  rollMissed();
-  tick();
-  const timer = setInterval(tick, 5_000);
-  powerMonitor.on('resume', () => {
+  const arm = () => {
+    clear();
+    const now = Date.now();
+    if (isPaused(state, new Date(now))) {
+      const until = state.settings.pausedUntil ? +new Date(state.settings.pausedUntil) : now + 60_000;
+      timer = setTimeout(run, Math.min(Math.max(until - now, 250), 60_000));
+      return;
+    }
+    let soonest = Infinity;
+    for (const n of state.notes) {
+      if (n.state !== 'waiting' || !n.dueAt) continue;
+      const t = +new Date(n.dueAt);
+      if (t < soonest) soonest = t;
+    }
+    if (!Number.isFinite(soonest)) return;
+    // Cap so a long wait still re-checks; fire immediately if already due.
+    const delay = Math.min(Math.max(soonest - now, 0), 60_000);
+    timer = setTimeout(run, delay);
+  };
+
+  const run = () => {
     rollMissed();
     tick();
-  });
-  powerMonitor.on('unlock-screen', tick);
-  return () => clearInterval(timer);
+    arm();
+  };
+
+  rollMissed();
+  tick();
+  arm();
+  state.onChange(arm);
+  powerMonitor.on('resume', run);
+  powerMonitor.on('unlock-screen', run);
+  return () => {
+    clear();
+  };
 }

@@ -75,7 +75,7 @@ function openWall(r?: string) {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: true,
     icon: asset(process.platform === 'darwin' ? 'app-icon.png' : 'app-icon-win.png'),
-    webPreferences: { preload, contextIsolation: true },
+    webPreferences: { preload, contextIsolation: true, spellcheck: false },
   });
   void wall.loadURL(route(target));
   wall.once('ready-to-show', () => wall?.show());
@@ -123,7 +123,13 @@ function createOverlay() {
     title: '',
     backgroundColor: '#00000000',
     // notes arrive with no click first, so their (optional) sounds must not wait for a gesture
-    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+    webPreferences: {
+      preload,
+      contextIsolation: true,
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
+      spellcheck: false,
+    },
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -166,6 +172,7 @@ function createCapture() {
     transparent: true,
     frame: false,
     resizable: false,
+    movable: true,
     maximizable: false,
     minimizable: false,
     hasShadow: false,
@@ -174,7 +181,7 @@ function createCapture() {
     fullscreenable: false,
     title: '',
     backgroundColor: '#00000000',
-    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false },
+    webPreferences: { preload, contextIsolation: true, backgroundThrottling: false, spellcheck: false },
   });
   capture.setAlwaysOnTop(true, 'pop-up-menu');
   capture.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -190,15 +197,28 @@ function createCapture() {
 function openCapture() {
   if (!capture || capture.isDestroyed()) createCapture();
   const c = capture!;
-  const p = screen.getCursorScreenPoint();
-  const { workArea: a } = screen.getDisplayNearestPoint(p);
-  const [w, h] = c.getSize();
-  const x = Math.min(Math.max(p.x - w / 2, a.x + 8), a.x + a.width - w - 8);
-  const y = Math.min(Math.max(p.y - 60, a.y + 8), a.y + a.height - h - 8);
-  c.setPosition(Math.round(x), Math.round(y));
-  c.show();
-  c.focus();
+  const already = c.isVisible();
+  // Only re-anchor under the cursor when opening from hidden. Keep the user's drag when refocusing.
+  if (!already) {
+    const p = screen.getCursorScreenPoint();
+    const { workArea: a } = screen.getDisplayNearestPoint(p);
+    const [w, h] = c.getSize();
+    const x = Math.min(Math.max(p.x - w / 2, a.x + 8), a.x + a.width - w - 8);
+    const y = Math.min(Math.max(p.y - 60, a.y + 8), a.y + a.height - h - 8);
+    c.setPosition(Math.round(x), Math.round(y));
+  }
+  // Tell the renderer first so phase=open paints at opacity 0 before the window appears.
   c.webContents.send('capture:open', { paper: state.settings.defaultPaper });
+  if (already) {
+    c.focus();
+    return;
+  }
+  // One frame later: avoid the first-open flash of an empty remounting sheet.
+  setImmediate(() => {
+    if (!capture || capture.isDestroyed()) return;
+    capture.show();
+    capture.focus();
+  });
 }
 
 /* ---------------- tray ---------------- */
@@ -301,12 +321,17 @@ function registerIpc() {
   // The sync message already applied this state. Applying it again later can
   // restore an older hover and make the overlay ignore the mouse while the pointer is on a note.
   ipcMain.handle('overlay:hover', () => undefined);
-  ipcMain.handle('overlay:cursor', () => {
+  const overlayCursorPoint = () => {
     if (!overlay || overlay.isDestroyed()) return null;
     const point = screen.getCursorScreenPoint();
     const bounds = overlay.getBounds();
     return { x: point.x - bounds.x, y: point.y - bounds.y };
+  };
+  // Sync path for the overlay hit-test loop — avoids async invoke queue/microtask cost every tick.
+  ipcMain.on('overlay:cursor-sync', (e) => {
+    e.returnValue = overlayCursorPoint();
   });
+  ipcMain.handle('overlay:cursor', () => overlayCursorPoint());
   // only after a click on a note: lets D / S / 1-3 / Esc work without notes ever stealing focus on arrival
   ipcMain.handle('overlay:focus', () => {
     overlay?.setFocusable(true);
@@ -320,6 +345,19 @@ function registerIpc() {
   });
   ipcMain.handle('capture:open', () => openCapture());
   ipcMain.handle('capture:hide', () => capture?.hide());
+  // Manual move: -webkit-app-region:drag is unreliable on transparent windows that use CSS transforms.
+  ipcMain.on('capture:move-sync', (e, pos: { x: number; y: number }) => {
+    if (!capture || capture.isDestroyed() || !pos) {
+      e.returnValue = false;
+      return;
+    }
+    const { workArea } = screen.getDisplayNearestPoint({ x: pos.x, y: pos.y });
+    const [w, h] = capture.getSize();
+    const x = Math.min(Math.max(pos.x, workArea.x), workArea.x + workArea.width - w);
+    const y = Math.min(Math.max(pos.y, workArea.y), workArea.y + workArea.height - h);
+    capture.setPosition(Math.round(x), Math.round(y));
+    e.returnValue = true;
+  });
 
   ipcMain.handle('updates:state', () => getUpdateState());
   ipcMain.handle('updates:check', () => checkForUpdates().then(getUpdateState));

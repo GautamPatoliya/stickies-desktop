@@ -13,11 +13,15 @@ type Phase = 'open' | 'stuck' | 'gone';
 
 /** ⌘⇧Space / Ctrl+Shift+Space: a blank note under the cursor. Enter sticks it, Esc tosses it. */
 export default function Capture() {
+  // Start gone so the first shortcut opens with an enter animation instead of a remount flicker.
   const [text, setText] = useState('');
   const [paper, setPaper] = useState<PaperKind>('sticky');
-  const [phase, setPhase] = useState<Phase>('open');
+  const [phase, setPhase] = useState<Phase>('gone');
   const [round, setRound] = useState(0);
-  // first paint is prerendered, so it must be stable; later notes get a fresh look
+  const [dragging, setDragging] = useState(false);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const dragRef = useRef<{ ox: number; oy: number } | null>(null);
   const look = useMemo(() => (round === 0 ? randomLook(rng(42)) : randomLook()), [round]);
   const ta = useRef<HTMLTextAreaElement>(null);
   const parsed = text.trim() ? parseInput(text) : null;
@@ -27,12 +31,21 @@ export default function Capture() {
     const offOpen = api.on('capture:open', (p) => {
       const d = p as { paper?: PaperKind };
       if (d?.paper) setPaper(d.paper);
-      setPhase('open');
+      // Already open: just refocus. Remounting (new key) was the reopen flicker.
+      if (phaseRef.current === 'open') {
+        requestAnimationFrame(() => ta.current?.focus());
+        return;
+      }
+      setText('');
       setRound((r) => r + 1);
-      setTimeout(() => ta.current?.focus(), 30);
+      setPhase('open');
+      setTimeout(() => ta.current?.focus(), 40);
     });
-    const offDismiss = api.on('capture:dismiss', () => setPhase((p) => (p === 'open' ? 'gone' : p)));
-    ta.current?.focus();
+    const offDismiss = api.on('capture:dismiss', () => {
+      // Don't toss the note if blur fires mid-drag (Windows can do that while moving the window).
+      if (dragRef.current) return;
+      setPhase((p) => (p === 'open' ? 'gone' : p));
+    });
     return () => {
       offOpen();
       offDismiss();
@@ -58,32 +71,62 @@ export default function Capture() {
     }
   };
 
+  const endDrag = (e: React.PointerEvent) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDragging(false);
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
+    }
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (phase !== 'open' || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    // Type and read the footer; grab anywhere else on the note (tape, margins, paper).
+    if (t.closest('textarea, .parse, .foot, a, button')) return;
+    e.preventDefault();
+    dragRef.current = { ox: e.clientX, oy: e.clientY };
+    setDragging(true);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    api.captureMove(e.screenX - d.ox, e.screenY - d.oy);
+  };
+
   return (
     <div className="capture">
       <AnimatePresence onExitComplete={() => void api.hideCapture()}>
         {phase !== 'gone' && (
           <motion.div
             key={round}
-            initial={{ y: 60, opacity: 0, rotate: 4, scale: 0.96 }}
+            className={`capture-sheet${dragging ? ' dragging' : ''}`}
+            initial={{ y: 48, opacity: 0, rotate: 3, scale: 0.97 }}
             animate={
               phase === 'stuck'
-                ? { y: -40, opacity: 0, scale: 0.9, rotate: -4, transition: { duration: 0.45, delay: 0.25, ease: 'easeIn' } }
+                ? { y: -36, opacity: 0, scale: 0.92, rotate: -3, transition: { duration: 0.4, delay: 0.2, ease: 'easeIn' } }
                 : { y: 0, opacity: 1, rotate: look.tilt, scale: 1 }
             }
-            exit={{ y: 50, opacity: 0, rotate: 6, transition: { duration: 0.22 } }}
-            transition={{ type: 'spring', stiffness: 320, damping: 22 }}
+            exit={{ y: 40, opacity: 0, rotate: 4, transition: { duration: 0.2 } }}
+            transition={{ type: 'spring', stiffness: 340, damping: 24 }}
             onAnimationComplete={() => {
-              if (phase === 'stuck') {
-                setPhase('gone');
-                setRound((r) => r + 1);
-              }
+              if (phase === 'stuck') setPhase('gone');
             }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
           >
-            {/* tape "slaps" on when stuck */}
-            <motion.div animate={phase === 'stuck' ? { scale: [1, 1.04, 1] } : {}} transition={{ duration: 0.25 }}>
+            <motion.div animate={phase === 'stuck' ? { scale: [1, 1.03, 1] } : {}} transition={{ duration: 0.22 }}>
               <Paper paper={paper} color={parsed?.color ?? 'butter'} look={look} tilt={false} sticker={stickerFor(parsed?.title ?? '')}>
                 <textarea
                   ref={ta}
+                  className="nodrag"
                   value={text}
                   placeholder="write anything…"
                   rows={3}
@@ -91,8 +134,8 @@ export default function Capture() {
                   onKeyDown={onKey}
                   spellCheck={false}
                 />
-                <div className="parse">{parsed ? parsed.summary : 'try “send the report at 4pm” or “water every 2h”'}</div>
-                <div className="foot">
+                <div className="parse nodrag">{parsed ? parsed.summary : 'try “send the report at 4pm” or “water every 2h”'}</div>
+                <div className="foot nodrag">
                   <span>↵ stick · esc toss</span>
                   <span>tab · {paper}</span>
                 </div>

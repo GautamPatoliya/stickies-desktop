@@ -2,6 +2,13 @@
 
 Release notes for people who use Stickies. Each version's section is shown in the app (the update card and the updates screen) and becomes the GitHub release text, so write for colleagues, not for developers. How to write one: docs/RELEASING.md.
 
+## 1.0.1 - 2026-12-11
+
+Bug fixes.
+
+### Highlights
+* **Bug fixes.** Minor fixes throughout the app.
+
 ## 1.0.0 - 2026-12-10
 
 Paper reminders that land on your desktop, right when they're due. Made for the people who use Daybook.

@@ -159,12 +159,26 @@ export const api = {
     return call('overlay:hover', over);
   },
   overlayCursor: () => call<{ x: number; y: number } | null>('overlay:cursor'),
+  /** Sync hit-test for the overlay poll — same coords as overlayCursor, no invoke round-trip. */
+  overlayCursorSync: () => {
+    if (window.stickies?.sendSync) {
+      return window.stickies.sendSync('overlay:cursor-sync') as { x: number; y: number } | null;
+    }
+    return null;
+  },
   overlayIdle: () => call('overlay:idle'),
   overlayFocus: () => call('overlay:focus'),
   presence: () => call('presence:get') as Promise<HoldReason | null>,
   pin: (id: string, pin: { x: number; y: number } | null) => call('notes:update', { id, patch: { pin } }),
   openCapture: () => call('capture:open'),
   hideCapture: () => call('capture:hide'),
+  /** Move the quick-capture window (sync so drag stays under the pointer). */
+  captureMove: (x: number, y: number) => {
+    if (window.stickies?.sendSync) {
+      window.stickies.sendSync('capture:move-sync', { x, y });
+      return;
+    }
+  },
   updateState: () => call<UpdateInfo>('updates:state'),
   checkUpdates: () => call<UpdateInfo>('updates:check'),
   installUpdate: () => call<{ ok: boolean; error?: string }>('updates:install'),

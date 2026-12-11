@@ -93,33 +93,33 @@ export default function Overlay() {
   hoverRef.current = hover;
   // A note can land under a pointer that is not moving. mouseenter does not fire then,
   // so the overlay keeps ignoring the mouse and the press goes to the window underneath.
-  const watching = visible.length > 0 || (tucked && hold !== 'presenting' && due.length > 0);
+  // Skip the poll while a note is exiting so the transparent window keeps compositing the animation.
+  const exiting = Object.keys(leaving).length > 0;
+  const watching = !exiting && (visible.length > 0 || (tucked && hold !== 'presenting' && due.length > 0));
   useEffect(() => {
     if (!watching) {
-      hoverRef.current(false);
+      if (!exiting) hoverRef.current(false);
       return;
     }
     let stop = false;
-    let busy = false;
-    const check = async () => {
-      if (stop || busy) return;
-      busy = true;
-      try {
-        const point = await api.overlayCursor();
-        if (stop || !point) return;
-        const el = document.elementFromPoint(point.x, point.y);
-        hoverRef.current(!!el?.closest('.pop, .edge-tab'));
-      } finally {
-        busy = false;
-      }
+    let timer = 0;
+    // Sync cursor read + adaptive cadence: snappy first hit when cold, quiet while already over
+    // (DOM mouseenter/leave owns most of that path). Same hit quality, far less IPC waste.
+    const check = () => {
+      if (stop || document.hidden) return;
+      const point = api.overlayCursorSync();
+      if (!point) return;
+      const hit = !!document.elementFromPoint(point.x, point.y)?.closest('.pop, .edge-tab');
+      hoverRef.current(hit);
+      const next = hit ? 120 : 32;
+      timer = window.setTimeout(check, next);
     };
-    void check();
-    const timer = setInterval(() => void check(), 50);
+    check();
     return () => {
       stop = true;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [watching]);
+  }, [watching, exiting]);
 
   // a peek you never touch tucks itself back
   useEffect(() => {
@@ -129,10 +129,17 @@ export default function Overlay() {
   }, [peek]);
 
   const leave = (id: string, how: Leave, action: () => Promise<unknown>) => {
-    setLeaving((l) => ({ ...l, [id]: how }));
-    setActive(null);
-    hover(false);
-    void action();
+    // Paint the leave state before the note drops out of `due`. Packaged Electron
+    // often skips the exit when setState and the IPC update land in the same frame.
+    flushSync(() => {
+      setLeaving((l) => ({ ...l, [id]: how }));
+      setActive(null);
+    });
+    // Keep the overlay focusable while the exit plays. Flipping ignore/focusable
+    // mid-animation freezes the transparent window on Windows and Mac installs.
+    requestAnimationFrame(() => {
+      void action();
+    });
   };
 
   // the note you clicked takes the keyboard: d done, s snooze, 1-4 pick a time, esc lets go
@@ -158,17 +165,21 @@ export default function Overlay() {
     if (settings?.sound) preloadSounds();
   }, [settings?.sound]);
 
+  const release = () => setActive(null);
+  const drag = (v: boolean) => {
+    dragging.current = v;
+  };
+  const presets = snoozePresets(new Date(), settings ?? undefined);
   const common = {
     sound,
     side,
     tucked,
+    presets,
     onLeave: leave,
     onHover: hover,
     onActivate: activate,
-    onRelease: () => setActive(null),
-    onDrag: (v: boolean) => {
-      dragging.current = v;
-    },
+    onRelease: release,
+    onDrag: drag,
     onPin: pinAt,
   };
 
@@ -182,10 +193,21 @@ export default function Overlay() {
         )}
         <AnimatePresence
           onExitComplete={() => {
+            // Drop leave flags for notes that already left the due list so hover polling resumes.
+            setLeaving((current) => {
+              const next = { ...current };
+              for (const id of Object.keys(next)) {
+                if (!dueBefore.current.has(id)) delete next[id];
+              }
+              return next;
+            });
             // The exiting note can still be in the document when this runs, so check again
             // once it has been removed. The edge tab must stay if notes are only tucked away.
             const hideIfEmpty = () => {
-              if (!document.querySelector('.pop') && !document.querySelector('.edge-tab')) void api.overlayIdle();
+              if (!document.querySelector('.pop') && !document.querySelector('.edge-tab')) {
+                hoverRef.current(false);
+                void api.overlayIdle();
+              }
             };
             hideIfEmpty();
             requestAnimationFrame(hideIfEmpty);
@@ -193,7 +215,7 @@ export default function Overlay() {
         >
           {/* one list for stacked and pinned notes: pinning must never unmount a note (that would play its exit) */}
           {visible.map((n, i) => (
-            <DeskNote key={n.id} note={n} index={i} leaving={dueBefore.current.has(n.id) ? leaving[n.id] : undefined} active={active === n.id} pile={n === together[0] ? under : []} fromPile={fromPile.has(n.id)} onSpread={() => setSpread(true)} {...common} />
+            <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} pile={n === together[0] ? under : []} fromPile={fromPile.has(n.id)} onSpread={() => setSpread(true)} {...common} />
           ))}
         </AnimatePresence>
         {!tucked && shown.length > MAX_VISIBLE && <div className="more">+{shown.length - MAX_VISIBLE} more on your wall</div>}
@@ -231,6 +253,7 @@ function DeskNote({
   tucked,
   leaving,
   active,
+  presets,
   onLeave,
   onHover,
   onActivate,
@@ -251,6 +274,7 @@ function DeskNote({
   tucked: boolean;
   leaving?: Leave;
   active: boolean;
+  presets: ReturnType<typeof snoozePresets>;
   onLeave: (id: string, how: Leave, action: () => Promise<unknown>) => void;
   onHover: (v: boolean) => void;
   onActivate: (id: string) => void;
@@ -270,8 +294,6 @@ function DeskNote({
   const away = side === 'right' ? 1 : -1;
   const due = note.dueAt ? new Date(note.dueAt) : new Date();
   const days = streak(note.doneDays, new Date());
-  const settings = useSettings();
-  const presets = snoozePresets(new Date(), settings ?? undefined);
   // a note left waiting moves now and then, like paper near an open window
   const [breezy, setBreezy] = useState(false);
   useEffect(() => {
@@ -321,8 +343,9 @@ function DeskNote({
     return () => window.removeEventListener('keydown', key);
   });
 
-  // done: scrunch into a ball, then toss up toward the tray; snooze: fold and slide off the edge
-  // tucked away (presenting / quiet): slip off the edge quietly, never the done scrunch
+  // done: scrunch into a ball, then toss toward the tray; snooze: fold off the edge;
+  // tucked: slip away quietly. Full keyframes kept — packaged jank is fixed by not
+  // flipping overlay ignore/focus mid-exit and by turning layout off while leaving.
   const exit = !leaving && tucked
     ? { x: 300 * away, opacity: 0, transition: { duration: 0.25, ease: 'easeIn' as const } }
     : leaving === 'stamp'
@@ -364,13 +387,14 @@ function DeskNote({
   return (
     <motion.div
       ref={el}
-      className={`pop${pin ? ' pinned' : ''}${active ? ' active' : ''}`}
-      layout={!pin}
+      className={`pop${pin ? ' pinned' : ''}${active ? ' active' : ''}${leaving ? ' leaving' : ''}`}
+      // Layout fights the exit on packaged transparent windows and makes Done look like a lag then vanish.
+      layout={!pin && !leaving}
       style={{ x: dx, y: dy, originY: 0, ...(pin ? { left: pin.x, top: pin.y } : {}) }}
       initial={note.pin ? false : fromPile ? { y: 10, x: 6 * away, rotate: note.look.tilt + 3 * away, opacity: 0.4, scale: 0.97 } : { y: -180, x: 30 * away, rotate: -14 * away, opacity: 0 }}
-      animate={{ y: 0, x: 0, rotate: note.look.tilt, opacity: 1, scale: 1 }}
+      animate={leaving ? false : { y: 0, x: 0, rotate: note.look.tilt, opacity: 1, scale: 1 }}
       exit={exit}
-      transition={{ type: 'spring', stiffness: 260, damping: 16, delay: note.pin ? 0 : index * 0.12 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 16, delay: note.pin || leaving ? 0 : index * 0.12 }}
       // peel: lifts a little under the finger, comes right off when dragged
       whileHover={leaving ? undefined : { y: -2, transition: { duration: 0.2 } }}
       whileDrag={{ scale: 1.04, rotate: note.look.tilt + 2 * away, cursor: 'grabbing' }}
@@ -396,8 +420,8 @@ function DeskNote({
         style={{ originY: 0 }}
       >
         <motion.div
-          animate={breezy && !still && !active ? { rotate: [0, 1.6, -1.1, 0.5, 0] } : { rotate: 0 }}
-          transition={breezy && !still ? { duration: 2.4, repeat: Infinity, repeatDelay: 11, ease: 'easeInOut' } : { duration: 0.3 }}
+          animate={breezy && !still && !active && !leaving ? { rotate: [0, 1.6, -1.1, 0.5, 0] } : { rotate: 0 }}
+          transition={breezy && !still && !leaving ? { duration: 2.4, repeat: Infinity, repeatDelay: 11, ease: 'easeInOut' } : { duration: 0.3 }}
           style={{ originY: 0 }}
         >
         <div className="pile-host">

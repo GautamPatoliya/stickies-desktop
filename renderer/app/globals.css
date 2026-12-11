@@ -186,8 +186,10 @@ main.wall { padding: 26px 34px; display: flex; flex-direction: column; gap: 22px
 .stack > * { pointer-events: auto; }
 .pop { cursor: grab; }
 .pop.pinned { position: fixed; width: 280px; pointer-events: auto; }
+.pop.leaving { pointer-events: none; will-change: transform, opacity; }
 .pop .paper { transition: box-shadow 0.25s ease; }
 .pop:hover .paper { box-shadow: 0 3px 8px -2px rgba(30, 20, 10, 0.2), 0 28px 46px -14px rgba(20, 20, 10, 0.52); }
+.pop.leaving .paper { transition: none; }
 .edge-tab { position: absolute; top: 38%; pointer-events: auto; border: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0; width: 46px; padding: 10px 0 9px; background: var(--butter); color: #3a2f1d; font-family: inherit; box-shadow: 0 2px 5px -2px rgba(30, 20, 10, 0.2), 0 12px 24px -12px rgba(20, 20, 10, 0.45); }
 .edge-tab.right { right: 0; border-radius: 6px 0 0 6px; }
 .edge-tab.left { left: 0; border-radius: 0 6px 6px 0; }
@@ -216,11 +218,13 @@ main.wall { padding: 26px 34px; display: flex; flex-direction: column; gap: 22px
 
 /* ---------------- quick capture ---------------- */
 .capture { position: fixed; inset: 0; display: grid; place-items: center; padding: 26px; }
+.capture-sheet { position: relative; cursor: grab; touch-action: none; user-select: none; }
+.capture-sheet.dragging { cursor: grabbing; }
 .capture .paper { width: 340px; min-height: 230px; padding: 28px 20px 14px; box-shadow: 0 2px 6px -2px rgba(30, 20, 10, 0.2), 0 26px 44px -16px rgba(20, 20, 10, 0.55); }
-.capture textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: 700 32px/1.05 Caveat; min-height: 100px; color: var(--ink); }
+.capture textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: 700 32px/1.05 Caveat; min-height: 100px; color: var(--ink); cursor: text; user-select: text; }
 .capture textarea::placeholder { color: rgba(43, 38, 32, 0.4); }
-.capture .parse { font-size: 12.5px; padding-top: 8px; border-top: 1px dashed rgba(0, 0, 0, 0.18); opacity: 0.8; min-height: 26px; }
-.capture .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 11px; opacity: 0.6; gap: 8px; }
+.capture .parse { font-size: 12.5px; padding-top: 8px; border-top: 1px dashed rgba(0, 0, 0, 0.18); opacity: 0.8; min-height: 26px; cursor: default; }
+.capture .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 11px; opacity: 0.6; gap: 8px; cursor: default; }
 
 /* ---------------- onboarding ---------------- */
 .onb { height: 100vh; display: flex; flex-direction: column; }
