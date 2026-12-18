@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { DataRoot } from '../shared/store';
+import { toWholeDay } from '../shared/sense';
 import type { Note, Settings } from '../shared/types';
 
 type Listener = () => void;
@@ -13,6 +14,16 @@ export class AppState {
   constructor(private data: DataRoot) {
     this.notes = data.readNotes();
     this.settings = data.readSettings();
+    this.openDay();
+  }
+
+  /** Once: habits saved as "work hours" move to the whole day, quiet hours aside. */
+  openDay() {
+    if (this.settings.wholeDay) return;
+    this.notes = toWholeDay(this.notes, this.settings);
+    this.settings = { ...this.settings, wholeDay: true };
+    this.data.writeNotes(this.notes);
+    this.data.writeSettings(this.settings);
   }
 
   onChange(fn: Listener) {

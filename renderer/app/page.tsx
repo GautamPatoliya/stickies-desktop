@@ -5,35 +5,58 @@ import { mascotFor, Sticker } from '@/components/Stickers';
 import { GapDoodles } from '@/components/Doodles';
 import { Checklist, LinkChip, toggleItem } from '@/components/NoteExtras';
 import { NotePicture } from '@/components/NotePicture';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, fmtTime, relative, useNotes, useNow, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { Shell, VIEW_HASH, viewFromHash, type View } from '@/components/Shell';
 import { pickColor } from '@shared/parse';
-import { dayKey, isQuietTime, isWorkTime, streak } from '@shared/recur';
+import { dayKey } from '@shared/recur';
+import { goalToday, inStride, roomFor, usualDone } from '@shared/sense';
+import { aside as asideLine, greet, type Moment } from '@shared/greet';
+import { DayStrip } from '@/components/DayStrip';
+import { HunchNote } from '@/components/HunchNote';
+import { doneCount, historyByDay } from '@shared/history';
+import { handSize } from '@shared/lines';
+import { splitNote } from '@shared/extras';
+import { stopHabit } from '@shared/notes';
 import { COLORS, type Note, type Settings } from '@shared/types';
-import { describeRepeat, habitLine, lastWeek } from '@shared/habits';
+import { countOn, describeRepeat, habitLine, isManyTimes, lastWeek } from '@shared/habits';
 import { firstDue, STARTERS } from '@shared/starters';
+import { LookBack } from '@/components/LookBack';
+import { ScrollArea } from '@/components/ScrollArea';
+import { Splash } from '@/components/Splash';
+import { Tally } from '@/components/Tally';
+import { onNoteEnter } from '@/lib/note-keys';
 import { Stamp } from '@/components/Stamp';
 import { Masonry } from '@/components/Masonry';
 import { CoffeeRing, Curl, DayArc, emptyLine, festivalOf, Garland, MarginDoodle, marginNote, paperBurst, Plant, TearCalendar, useOncePerDay, WeekSlip } from '@/components/Desk';
 import { ComposerHost, NewNoteButton, useComposer } from '@/components/Composer';
 
 
-function greeting(name: string, now: Date) {
-  const n = name || 'there';
-  const day = now.toLocaleDateString('en-IN', { weekday: 'long' }).toLowerCase();
-  const h = now.getHours();
-  if (h < 12) return `good morning, ${n}`;
-  if (h >= 21) return `late one, ${n}`;
-  return `hey ${n}, chill ${day} so far`;
-}
-
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
-export default function Wall() {
+/** Work hours and quiet hours, for marks that count through the day. */
+const SettingsCtx = createContext<Settings | null>(null);
+
+/** Finished for good: a note is thrown away; a habit with days behind it is put in Crumpled, so they stay. */
+function tearUp(n: Note) {
+  if (n.repeat.kind === 'none' || !n.doneDays.length) return api.remove(n.id);
+  const { state, doneAt, pin } = stopHabit(n);
+  return api.updateNote(n.id, { state, doneAt, pin });
+}
+
+export default function Home() {
+  return (
+    <>
+      <Splash />
+      <Wall />
+    </>
+  );
+}
+
+function Wall() {
   const router = useRouter();
   const notes = useNotes();
   const settings = useSettings();
@@ -65,33 +88,53 @@ export default function Wall() {
   const rest = sorted.filter((n) => n !== upNext);
   const today = rest.filter((n) => n.state === 'due' || (n.dueAt && sameDay(new Date(n.dueAt), now)));
   const later = rest.filter((n) => !today.includes(n));
-  const crumpled = notes.filter((n) => n.state === 'done').sort((a, b) => +new Date(b.doneAt!) - +new Date(a.doneAt!));
+  const crumpled = notes.filter((n) => n.state === 'done' && n.repeat.kind === 'none').sort((a, b) => +new Date(b.doneAt!) - +new Date(a.doneAt!));
   const crumpledToday = crumpled.filter((n) => sameDay(new Date(n.doneAt!), now));
-  const doneToday = crumpledToday.length + notes.filter((n) => n.repeat.kind !== 'none' && n.doneDays.at(-1) === dayKey(now)).length;
+  const days = useMemo(() => historyByDay(notes), [notes]);
+  const doneToday = doneCount(days.get(dayKey(now)));
   const dueNow = open.filter((n) => n.state === 'due').length;
-  const habits = notes
-    .filter((n) => n.repeat.kind !== 'none')
-    .map((n) => ({ n, d: streak(n.doneDays, now) }))
-    .filter((x) => x.d >= 2)
-    .slice(0, 3);
   // the week so far, from Monday
   const weekStart = new Date(now);
   weekStart.setHours(0, 0, 0, 0);
   weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
   const weekDone = crumpled.filter((n) => new Date(n.doneAt!) >= weekStart).length;
   const weekKeys = new Set(Array.from({ length: 7 }, (_, i) => dayKey(new Date(+weekStart + i * 86_400_000))));
-  const weekHabitDays = notes.reduce((a, n) => a + n.doneDays.filter((d) => weekKeys.has(d)).length, 0);
+  const weekHabits = notes.reduce((a, n) => a + (n.repeat.kind === 'none' ? 0 : [...weekKeys].reduce((c, k) => c + countOn(n, k), 0)), 0);
 
   const todayCount = today.length + (upNext && upNext.dueAt && sameDay(new Date(upNext.dueAt), now) ? 1 : 0);
 
-  // time-dependent text only after settings load in the browser (prerender has neither)
-  if (!settings) return <Shell view={view} onView={setView}><main className="wall" /></Shell>;
+  const minute = Math.floor(+now / 60_000);
+  // everything the greeting and the small line react to, worked out once a minute and when a note changes
+  const moment = useMemo<Moment | null>(() => {
+    if (!settings) return null;
+    const last = notes.reduce((a, n) => Math.max(a, n.doneAt ? +new Date(n.doneAt) : 0, (n.doneLog?.at(-1) ?? 0) * 60_000), 0);
+    const ahead = upNext?.dueAt && upNext.state === 'waiting' ? (+new Date(upNext.dueAt) - +now) / 60_000 : null;
+    const ticks = notes.filter((n) => !isManyTimes(n));
+    return {
+      now,
+      settings,
+      left: todayCount,
+      due: dueNow,
+      done: doneCount(historyByDay(ticks).get(dayKey(now))),
+      usual: usualDone(notes, now, settings),
+      next: ahead,
+      since: last ? (+now - last) / 60_000 : null,
+      stride: inStride(notes, now, settings),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, settings, minute]);
 
+  // time-dependent text only after settings load in the browser (prerender has neither)
+  if (!settings || !moment) return <Shell view={view} onView={setView}><div /></Shell>;
+
+  const hello = greet(moment);
   return (
+    <SettingsCtx.Provider value={settings}>
     <ComposerHost settings={settings} notes={notes}>
     <Shell view={view} onView={setView}>
+      <ScrollArea key={view} className="wall-scroll">
       <main className={`wall ${now.getDay() === 5 ? 'friday' : ''} ${festivalOf(now) ? 'festive' : ''}`}>
-        {settings.doodles && <GapDoodles key={view} scope={view} />}
+        {settings.doodles && <GapDoodles scope={view} />}
         {view === 'wall' && <MarginDoodle now={now} />}
         <Garland now={now} />
         {view === 'wall' && <CoffeeRing now={now} />}
@@ -99,8 +142,8 @@ export default function Wall() {
           <div className="head-l">
             <TearCalendar now={now} />
             <div>
-            <h1 className={writeIn ? 'write-in' : undefined}>
-              {greeting(settings.name, now)}
+            <h1 key={hello} className={writeIn ? 'write-in' : 'say'}>
+              {hello}
               <Sticker name={mascotFor(now, settings.workEndMin)} size={52} rotate={-8} className="head-mascot" title="hi" />
             </h1>
             <div className="sub">
@@ -111,43 +154,41 @@ export default function Wall() {
           </div>
           <div className="head-r">
             {now.getMinutes() === 11 && now.getHours() % 12 === 11 && <Sticker name="wish" size={64} rotate={-6} className="wish-stk" title="11:11, make a wish" />}
-            <DayArc now={now} settings={settings} />
-            <div className="streaks">
-              {habits.map(({ n, d }) => (
-                <span className="pill" key={n.id}>
-                  <i style={{ background: `var(--${n.color})`, filter: 'saturate(1.6) brightness(.85)' }} />
-                  {n.text} <b>{d} days</b>
-                </span>
-              ))}
-            </div>
+            {view !== 'wall' && <DayArc now={now} settings={settings} />}
             <NewNoteButton paper={settings.defaultPaper} color={pickColor('', notes.map((n) => n.color))} />
           </div>
         </header>
 
 
+        {view === 'wall' && <DayStrip notes={notes} now={now} settings={settings} />}
         {view === 'crumpled' ? (
-          <Crumpled notes={crumpled} />
+          <LookBack notes={notes} now={now} />
         ) : (
           <section className="board">
-            <div>
-              <div className="label">UP NEXT</div>
+            <div className="board-side">
+              <div className="bs-next">
+              <div className="label">up next</div>
               {upNext ? <UpNext note={upNext} now={now} /> : <div className="empty-hero">
                   <Sticker name={mascotFor(now, settings.workEndMin)} size={70} rotate={6} className="eh-stk" />
                   nothing scheduled.<br />enjoy the quiet.
                 </div>}
+              </div>
+              <div className="bs-more">
               <div className="vibe">
-                {vibeLine(now, settings, { dueNow, left: todayCount, done: doneToday })}
+                {asideLine(moment)}
                 {now.getHours() * 60 + now.getMinutes() >= settings.workEndMin - 60 && <Sticker name="candle" size={46} rotate={4} className="vibe-stk" title="winding down" />}
               </div>
-              <WeekSlip done={weekDone} habitDays={weekHabitDays} now={now} />
+              {view === 'wall' && <HunchNote notes={notes} now={now} settings={settings} />}
+              <WeekSlip done={weekDone} habits={weekHabits} now={now} />
+              </div>
             </div>
             <div>
               {view === 'repeat' ? (
                 <Habits notes={open.filter((n) => n.repeat.kind !== 'none')} now={now} settings={settings} />
               ) : (
                 <>
-                  <Section title="TODAY" notes={today} now={now} empty={emptyLine('today', now, doneToday)} />
-                  <Section title="LATER" notes={later} now={now} empty={emptyLine('later', now, doneToday)} />
+                  <Section title="today" notes={today} now={now} empty={emptyLine('today', now, doneToday)} />
+                  <Section title="later" notes={later} now={now} empty={emptyLine('later', now, doneToday)} />
                   {crumpledToday.length > 0 && (
                     <div className="crumple">
                       <div className="balls">
@@ -166,8 +207,10 @@ export default function Wall() {
           </section>
         )}
       </main>
+      </ScrollArea>
     </Shell>
     </ComposerHost>
+    </SettingsCtx.Provider>
   );
 }
 
@@ -182,8 +225,9 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
   return (
     <motion.div className="hero" key={note.id} initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
       <Paper paper={note.paper} color={note.color} look={{ ...note.look, tilt: -2 }}>
-        <h3 className="hand">{note.text}</h3>
+        <h3 className={`hand sz-${handSize(note.text)}`}>{note.text}</h3>
         <Extras note={note} />
+        <Today note={note} now={now} />
         <div className="count-row">
           <div className="count">
             {note.state === 'due' ? 'now' : big.n}
@@ -194,7 +238,7 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
         <div className="bar"><i style={{ width: `${note.state === 'due' ? 100 : pct}%` }} /></div>
         <div className="t">
           <span className="live" /> {fmtTime(due)}
-          {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
+          {note.repeat.kind !== 'none' && <span className="rep">{describeRepeat(note.repeat, false)}</span>}
         </div>
         <div className="acts">
           <button onClick={() => void api.snooze(note.id, 15)} title="back in 15 minutes">In a bit</button>
@@ -208,6 +252,13 @@ function UpNext({ note, now }: { note: Note; now: Date }) {
       </Paper>
     </motion.div>
   );
+}
+
+/** How many times today, on notes that come round all day. */
+function Today({ note, now }: { note: Note; now: Date }) {
+  const settings = useContext(SettingsCtx);
+  if (!settings || !isManyTimes(note)) return null;
+  return <Tally note={note} now={now} settings={settings} />;
 }
 
 /** A note's link and checklist. Ticking the last step finishes the note. */
@@ -250,28 +301,16 @@ function Section({ title, notes, now, empty }: { title: string; notes: Note[]; n
           </svg>
         </div>
       ) : (
-        <Masonry items={notes} span={(n) => (sizeOf(n.text) === 'xs' ? 2 : 1)} render={(n) => <WallNote note={n} now={now} />} />
+        <Masonry items={notes} span={(n) => (handSize(n.text) === 'xs' ? 2 : 1)} render={(n) => <WallNote note={n} now={now} />} />
       )}
     </>
   );
-}
-
-/** Handwriting shrinks as there's more to say, like on a real sticky; the longest get a wider sheet. */
-function sizeOf(text: string): 'xl' | 'l' | 'm' | 's' | 'xs' {
-  const n = text.length;
-  if (n <= 22) return 'xl';
-  if (n <= 48) return 'l';
-  if (n <= 90) return 'm';
-  if (n <= 160) return 's';
-  return 'xs';
 }
 
 function WallNote({ note, now }: { note: Note; now: Date }) {
   const { open } = useComposer();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(note.text);
-  const [boxH, setBoxH] = useState(0);
-  const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!editing) setText(note.text);
   }, [note.text, editing]);
@@ -281,17 +320,17 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
       ? `${fmtTime(due)} · ${relative(due, now)}`
       : `${due.toLocaleDateString('en-IN', { weekday: 'short' }).toLowerCase()} · ${fmtTime(due)}`
     : 'no time';
-  const size = sizeOf(note.text);
-  const startEdit = () => {
-    // the text box takes exactly the space the words had, so the note never changes size
-    setBoxH(title.current?.offsetHeight ?? 0);
-    setEditing(true);
-  };
+  const size = handSize(editing ? text : note.text);
   const save = () => {
     setEditing(false);
-    const v = text.trim();
-    if (v && v !== note.text) void api.updateNote(note.id, { text: v });
-    else setText(note.text);
+    // a link or "- steps" added here are lifted out like in the composer; every other line stays as typed
+    const v = splitNote(text);
+    if (!v.body || text === note.text) return setText(note.text);
+    void api.updateNote(note.id, {
+      text: v.body,
+      ...(v.link ? { link: v.link } : {}),
+      ...(v.items.length ? { items: [...(note.items ?? []), ...v.items] } : {}),
+    });
   };
   const nextColor = COLORS[(COLORS.indexOf(note.color) + 1) % COLORS.length];
   const aside = editing ? null : marginNote(note, now);
@@ -299,8 +338,8 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
   return (
     <div className={`wn ${editing ? 'editing' : ''}`}>
       <AnimatePresence>{picture && <NotePicture note={note} onClose={() => setPicture(false)} />}</AnimatePresence>
-      <span className="wn-hint">{editing ? 'enter to save · esc to cancel' : 'double-click to edit'}</span>
-      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : startEdit} sticker={stickerOf(note)}>
+      <span className="wn-hint">{editing ? 'enter to save · shift enter for a new line' : 'double-click to edit'}</span>
+      <Paper paper={note.paper} color={note.color} look={note.look} onDoubleClick={editing ? undefined : () => setEditing(true)} sticker={stickerOf(note)}>
         {note.state === 'waiting' && now.getTime() - new Date(note.createdAt).getTime() > 3 * 86_400_000 && <Curl />}
         <div className="tools">
           <button title="edit time, paper, color" aria-label="edit" onClick={() => open({ note })}>
@@ -318,24 +357,20 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
           }}>
             <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
           </button>
-          <button title="tear up" aria-label="delete" onClick={() => void api.remove(note.id)}>
+          <button title="tear up" aria-label="delete" onClick={() => void tearUp(note)}>
             <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
           </button>
         </div>
         {editing ? (
           <textarea
             className={`hand edit sz-${size}`}
-            style={{ height: boxH || undefined }}
             autoFocus
             onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onBlur={save}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                save();
-              }
+              onNoteEnter(e, save);
               if (e.key === 'Escape') {
                 setText(note.text);
                 setEditing(false);
@@ -343,13 +378,14 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
             }}
           />
         ) : (
-          <h3 ref={title} className={`hand sz-${size}`}>{note.text}</h3>
+          <h3 className={`hand sz-${size}`}>{note.text}</h3>
         )}
         {!editing && <Extras note={note} />}
+        {!editing && <Today note={note} now={now} />}
         <div className="t">
           {note.state === 'due' && <span className="due-tag">on your desk ·</span>}
           {when}
-          {note.repeat.kind !== 'none' && <span className="rep">↻ repeat</span>}
+          {note.repeat.kind !== 'none' && <span className="rep">{describeRepeat(note.repeat, false)}</span>}
         </div>
       </Paper>
       {aside && (
@@ -366,21 +402,25 @@ function WallNote({ note, now }: { note: Note; now: Date }) {
 function Habits({ notes, now, settings }: { notes: Note[]; now: Date; settings: Settings }) {
   const { open } = useComposer();
   const have = new Set(notes.map((n) => n.text.toLowerCase()));
+  const often = notes.filter(isManyTimes);
+  const once = notes.filter((n) => !isManyTimes(n));
+  // days this week with any habit done: what the plant grows from
+  const kept = new Set(notes.flatMap((n) => lastWeek(n, now, settings.workingDays).filter((d) => d.count).map((d) => d.key))).size;
   const ideas = STARTERS.filter((s) => !have.has(s.text.toLowerCase()));
   return (
     <>
       <ViewIntro
         title="habits"
-        lead="little things that come back on their own: every few hours, daily, or on work days. when one lands on your desk, tick it off and that day gets a stamp."
+        lead="little things that come back on their own. the ones that come round all day fit themselves to your hours and to you: how much you manage, and when you'd rather not be asked."
         how={[
-          ['add', 'new habit, or an idea below'],
+          ['had one?', 'press an empty mark. press a full one to take it back'],
           ['change', 'double-click a card, or ✎'],
           ['stop', '✕ on a card'],
         ]}
         action={
           <div className="vi-side">
-            <Plant streak={Math.max(0, ...notes.map((n) => streak(n.doneDays, now)))} />
-            <button className="nb sm" onClick={() => open({ repeat: { kind: 'interval', minutes: 120 }, workOnly: true })}><svg viewBox="0 0 12 12" className="nb-plus"><path d="M6 2.5v7M2.5 6h7" /></svg>new habit</button>
+            <Plant days={kept} />
+            <button className="nb sm" onClick={() => open({ repeat: { kind: 'interval', minutes: 120 }, workOnly: false })}><svg viewBox="0 0 12 12" className="nb-plus"><path d="M6 2.5v7M2.5 6h7" /></svg>new habit</button>
           </div>
         }
       />
@@ -390,13 +430,24 @@ function Habits({ notes, now, settings }: { notes: Note[]; now: Date; settings: 
           no habits yet. one small one is plenty to start.
         </div>
       ) : (
-        <motion.div className="habits" layout>
-          <AnimatePresence>
-            {notes.map((n) => (
-              <HabitCard key={n.id} note={n} now={now} />
-            ))}
-          </AnimatePresence>
-        </motion.div>
+        [
+          ['through the day', often] as const,
+          ['once a day', once] as const,
+        ].map(
+          ([title, list]) =>
+            list.length > 0 && (
+              <section key={title}>
+                <div className="sec">{title}</div>
+                <motion.div className="habits" layout>
+                  <AnimatePresence>
+                    {list.map((n) => (
+                      <HabitCard key={n.id} note={n} now={now} settings={settings} />
+                    ))}
+                  </AnimatePresence>
+                </motion.div>
+              </section>
+            ),
+        )
       )}
       {ideas.length > 0 && (
         <div className="ideas">
@@ -419,9 +470,15 @@ function Habits({ notes, now, settings }: { notes: Note[]; now: Date; settings: 
   );
 }
 
-function HabitCard({ note, now }: { note: Note; now: Date }) {
+function HabitCard({ note, now, settings }: { note: Note; now: Date; settings: Settings }) {
   const { open } = useComposer();
-  const week = lastWeek(note.doneDays, now);
+  const many = isManyTimes(note);
+  const goal = goalToday(note, now, settings);
+  // a day it doesn't come round isn't a miss, so it isn't shown for once-a-day habits
+  const week = lastWeek(note, now, settings.workingDays).filter((d) => many || !d.off || d.count > 0);
+  const doneToday = countOn(note, dayKey(now)) > 0;
+  const line = habitLine(note, now, goal);
+  const tall = Math.max(roomFor(note, settings), goal, ...week.map((d) => d.count));
   const due = note.dueAt ? new Date(note.dueAt) : null;
   const next = note.state === 'due' ? 'on your desk now' : due ? `next ${sameDay(due, now) ? fmtTime(due) : relative(due, now)}` : '';
   return (
@@ -437,68 +494,52 @@ function HabitCard({ note, now }: { note: Note; now: Date }) {
           <button title="change it" aria-label="edit" onClick={() => open({ note })}>
             <svg viewBox="0 0 12 12"><path d="M7.8 2.4l1.8 1.8M2.5 9.5l.5-2.3 5.2-5.2 1.8 1.8L4.8 9z" /></svg>
           </button>
-          <button title="done for now" aria-label="done for now" onClick={(e) => {
-            paperBurst(e.clientX, e.clientY);
-            void api.done(note.id);
-          }}>
-            <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
-          </button>
-          <button title="stop this habit" aria-label="delete" onClick={() => void api.remove(note.id)}>
+          {!many && !doneToday && (
+            <button title="done today" aria-label="done today" onClick={(e) => {
+              paperBurst(e.clientX, e.clientY);
+              void api.done(note.id);
+            }}>
+              <svg viewBox="0 0 12 12"><path d="M2.5 6.5l2.3 2.3L9.5 3.5" /></svg>
+            </button>
+          )}
+          <button title="stop this habit" aria-label="delete" onClick={() => void tearUp(note)}>
             <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
           </button>
         </div>
         <h3 className="hand">{note.text}</h3>
         <div className="t">
-          {describeRepeat(note.repeat, note.workOnly)}
+          {describeRepeat(note.repeat, note.workOnly, settings.learn !== false)}
           {next && ` · ${next}`}
         </div>
-        <div className="week">
-          {week.map((d, i) => (
-            <span key={d.key} className={`${d.today ? 'today' : ''}${d.done ? ' done' : ''}`} title={d.key}>
-              <i>{d.done && <Stamp size={24} angle={((note.look.tearSeed >> i) % 30) - 15} />}</i>
-              {d.label}
-            </span>
-          ))}
-        </div>
-        <div className="line">{habitLine(note, now)}</div>
+        {many ? (
+          <>
+            <Tally note={note} now={now} settings={settings} size={30} />
+            <div className="wbars" aria-label="the last seven days">
+              {week.map((d) => (
+                <span key={d.key} className={`${d.today ? 'today' : ''}${d.off && !d.count ? ' off' : ''}`} title={`${d.key}: ${d.count}`}>
+                  <i><b style={{ height: `${Math.min(100, (d.count / tall) * 100)}%` }} /></i>
+                  {d.label}
+                </span>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="week">
+            {week.map((d, i) => (
+              <span key={d.key} className={`${d.today ? 'today' : ''}${d.count ? ' done' : ''}`} title={d.key}>
+                <i>{d.count > 0 && <Stamp size={24} angle={((note.look.tearSeed >> i) % 30) - 15} />}</i>
+                {d.label}
+              </span>
+            ))}
+          </div>
+        )}
+        {line && <div className="line">{line}</div>}
       </Paper>
     </motion.div>
   );
 }
 
-function Crumpled({ notes }: { notes: Note[] }) {
-  return (
-    <section>
-      <ViewIntro
-        title="crumpled"
-        lead="notes you've finished, newest first. finished one too soon? un-crumple puts it back on your wall. habits don't end up here, they get a stamp instead."
-        how={[
-          ['crumple', '✓ on a note, or done on your desk'],
-          ['bring back', 'un-crumple'],
-        ]}
-      />
-      {notes.length === 0 ? (
-        <div className="empty-doodle">
-          <Sticker name="ghost-coffee" size={96} rotate={-4} />
-          <span className="hand">nothing finished yet. the first one always feels good.</span>
-        </div>
-      ) : (
-        <div className="bin">
-          {notes.slice(0, 60).map((n) => (
-            <motion.div className="bin-row" key={n.id} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
-              <div className="ball" />
-              <span className="hand">{n.text}</span>
-              <small>{new Date(n.doneAt!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</small>
-              <button onClick={() => void api.restore(n.id)}>un-crumple</button>
-            </motion.div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** The top of Habits and Crumpled: what this is, and how to use it, in one glance. */
+/** The top of Habits: what this is, and how to use it, in one glance. */
 function ViewIntro({ title, lead, how, action }: { title: string; lead: string; how: [string, string][]; action?: ReactNode }) {
   return (
     <div className="view-intro">
@@ -516,19 +557,4 @@ function ViewIntro({ title, lead, how, action }: { title: string; lead: string; 
       {action}
     </div>
   );
-}
-
-/**
- * The little line under Up Next. Kind, never pushy, and it fits the moment:
- * a slow morning, a clear desk, a pile on the desk, Friday afternoon, after hours.
- */
-function vibeLine(now: Date, s: Settings, c: { dueNow: number; left: number; done: number }): string {
-  const mins = now.getHours() * 60 + now.getMinutes();
-  if (isQuietTime(now, s)) return 'rest counts too ☾';
-  if (!isWorkTime(now, s) && mins >= s.workEndMin) return 'logging off is part of the job ☾';
-  if (c.dueNow >= 2) return "one at a time. you've got this ✿";
-  if (c.left === 0 && c.done > 0) return "desk's clear. nice work ✿";
-  if (now.getDay() === 5 && now.getHours() >= 15) return 'almost the weekend ✿';
-  if (mins < s.workStartMin + 90) return 'slow mornings count too ☼';
-  return "no rush, you've got this ✿";
 }

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { api } from '@/lib/api';
 import { TimeField } from '@/components/When';
+import { ScrollArea } from '@/components/ScrollArea';
+import { Splash } from '@/components/Splash';
 import { Paper } from '@/components/Paper';
 import { useMacClass } from '@/components/Shell';
 import { randomLook, rng } from '@shared/look';
@@ -15,8 +17,17 @@ import type { DaybookProfile } from '@shared/types';
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
+export default function Page() {
+  return (
+    <>
+      <Splash />
+      <Onboarding />
+    </>
+  );
+}
+
 /** First launch: hello → workday → starter notes → try it once. Under a minute, every step skippable. */
-export default function Onboarding() {
+function Onboarding() {
   const router = useRouter();
   const mac = useMacClass();
   const [step, setStep] = useState(0);
@@ -80,11 +91,12 @@ export default function Onboarding() {
   return (
     <div className={`onb ${mac}`}>
       <div className="top drag">
-        <div className="logo hand">s</div>
+        <div className="brand hand">stickies</div>
         <div className="dots">{[0, 1, 2, 3].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
         <button className="skip nodrag" onClick={() => go(3)}>skip setup</button>
       </div>
 
+      <ScrollArea className="stage-scroll">
       <div className="stage">
         <AnimatePresence mode="wait" custom={dir}>
           <motion.section
@@ -212,6 +224,7 @@ export default function Onboarding() {
           </motion.section>
         </AnimatePresence>
       </div>
+      </ScrollArea>
 
       <div className="foot">
         <button className="back" style={{ visibility: step ? 'visible' : 'hidden' }} onClick={() => go(step - 1)}>← back</button>

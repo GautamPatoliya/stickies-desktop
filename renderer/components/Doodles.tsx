@@ -89,7 +89,7 @@ function solidBoxes(root: HTMLElement, layer: HTMLElement, ox: number, oy: numbe
   return out;
 }
 
-function Pressed({ spot, index, animate, hidden }: { spot: Spot; index: number; animate: boolean; hidden: boolean }) {
+export function Pressed({ spot, index, animate, hidden }: { spot: Spot; index: number; animate: boolean; hidden: boolean }) {
   const ref = useRef<SVGSVGElement>(null);
   const [seen, setSeen] = useState(!animate);
   useLayoutEffect(() => {
@@ -171,7 +171,7 @@ function layout(main: HTMLElement, layer: HTMLElement, seed: number, max: number
   };
   for (const b of boxes) mark(b.l - pad, b.t - pad, b.r + pad, b.b + pad);
   // the floating new-note button sits in the window's corner
-  mark(W - 120, main.scrollTop + main.clientHeight - 120, W, main.scrollTop + main.clientHeight);
+  mark(W - 120, H - 120, W, H);
   const sat = new Uint32Array((cols + 1) * (rows + 1));
   for (let y = 0; y < rows; y++) {
     let run = 0;
@@ -225,7 +225,6 @@ export function GapDoodles({ scope, max = 5 }: { scope: string; max?: number }) 
   const [spots, setSpots] = useState<Spot[]>([]);
   const [fresh, setFresh] = useState(false);
   const [hidden, setHidden] = useState<boolean[]>([]);
-  const [height, setHeight] = useState(0);
 
   useLayoutEffect(() => {
     const layer = ref.current;
@@ -236,7 +235,6 @@ export function GapDoodles({ scope, max = 5 }: { scope: string; max?: number }) 
     if (placed) {
       setSpots(placed);
       setFresh(false);
-      setHeight(Math.max(main.scrollHeight, main.clientHeight));
     }
 
     // hide (never move) any doodle that something now sits on
@@ -248,7 +246,6 @@ export function GapDoodles({ scope, max = 5 }: { scope: string; max?: number }) 
       const H = Math.max(main.scrollHeight, main.clientHeight);
       const pad = 8;
       setHidden(placed.map((p) => p.x + p.size > W || boxes.some((b) => p.x + p.size > b.l - pad && p.x < b.r + pad && p.y + p.size > b.t - pad && p.y < b.b + pad)));
-      setHeight(H);
     };
 
     // first open today: wait until the page stops changing (notes load and fly in), then place once
@@ -307,7 +304,7 @@ export function GapDoodles({ scope, max = 5 }: { scope: string; max?: number }) 
   }, [scope, max]);
 
   return (
-    <div ref={ref} className="gap-doodles" style={{ height }} aria-hidden>
+    <div ref={ref} className="gap-doodles" aria-hidden>
       {spots.map((s, i) => (
         <Pressed key={`${scope}-${i}`} spot={s} index={i} animate={fresh} hidden={!!hidden[i]} />
       ))}

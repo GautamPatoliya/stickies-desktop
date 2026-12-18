@@ -7,11 +7,17 @@ import { AnimatePresence, motion, useMotionValue, useReducedMotion, type PanInfo
 import { api, fmtTime, useNotes, usePresence, useSettings } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { snoozePresets } from '@shared/notes';
-import { dayKey, streak } from '@shared/recur';
+import { dayKey } from '@shared/recur';
+import { countOn, isManyTimes } from '@shared/habits';
+import { goalToday } from '@shared/sense';
+import { handSize } from '@shared/lines';
+import { ScrollArea } from '@/components/ScrollArea';
 import { Stamp } from '@/components/Stamp';
+import { UpdateDeskNote } from '@/components/Update';
+import { useUpdates } from '@/lib/updates';
 import { Checklist, LinkChip, toggleItem } from '@/components/NoteExtras';
 import { play, preloadSounds, type PaperSound } from '@/lib/sound';
-import type { Note } from '@shared/types';
+import { DEFAULT_SETTINGS, type Note, type Settings } from '@shared/types';
 
 type Leave = 'done' | 'snooze' | 'stamp';
 const MAX_VISIBLE = 3;
@@ -31,6 +37,9 @@ export default function Overlay() {
   const over = useRef(false);
   const dragging = useRef(false);
   const hold = usePresence();
+  const upd = useUpdates();
+  // a new version isn't urgent: it waits for the first moment notes may land, with no tab at the edge
+  const fresh = !!upd?.desk && !hold;
   // in quiet hours / Focus, notes wait in a tab at the edge; a click brings them out until you look away
   const [peek, setPeek] = useState(false);
 
@@ -95,7 +104,7 @@ export default function Overlay() {
   // so the overlay keeps ignoring the mouse and the press goes to the window underneath.
   // Skip the poll while a note is exiting so the transparent window keeps compositing the animation.
   const exiting = Object.keys(leaving).length > 0;
-  const watching = !exiting && (visible.length > 0 || (tucked && hold !== 'presenting' && due.length > 0));
+  const watching = !exiting && (fresh || visible.length > 0 || (tucked && hold !== 'presenting' && due.length > 0));
   useEffect(() => {
     if (!watching) {
       if (!exiting) hoverRef.current(false);
@@ -175,6 +184,7 @@ export default function Overlay() {
     side,
     tucked,
     presets,
+    settings: settings ?? DEFAULT_SETTINGS,
     onLeave: leave,
     onHover: hover,
     onActivate: activate,
@@ -217,6 +227,7 @@ export default function Overlay() {
           {visible.map((n, i) => (
             <DeskNote key={n.id} note={n} index={i} leaving={leaving[n.id]} active={active === n.id} pile={n === together[0] ? under : []} fromPile={fromPile.has(n.id)} onSpread={() => setSpread(true)} {...common} />
           ))}
+          {fresh && <UpdateDeskNote key="update" u={upd} side={side} onHover={hover} />}
         </AnimatePresence>
         {!tucked && shown.length > MAX_VISIBLE && <div className="more">+{shown.length - MAX_VISIBLE} more on your wall</div>}
       </div>
@@ -254,6 +265,7 @@ function DeskNote({
   leaving,
   active,
   presets,
+  settings,
   onLeave,
   onHover,
   onActivate,
@@ -275,6 +287,7 @@ function DeskNote({
   leaving?: Leave;
   active: boolean;
   presets: ReturnType<typeof snoozePresets>;
+  settings: Settings;
   onLeave: (id: string, how: Leave, action: () => Promise<unknown>) => void;
   onHover: (v: boolean) => void;
   onActivate: (id: string) => void;
@@ -293,7 +306,10 @@ function DeskNote({
   const still = useReducedMotion();
   const away = side === 'right' ? 1 : -1;
   const due = note.dueAt ? new Date(note.dueAt) : new Date();
-  const days = streak(note.doneDays, new Date());
+  // water comes round all day: say where today stands, not how many days in a row
+  const many = isManyTimes(note);
+  const count = countOn(note, dayKey(new Date()));
+  const goal = goalToday(note, new Date(), settings);
   // a note left waiting moves now and then, like paper near an open window
   const [breezy, setBreezy] = useState(false);
   useEffect(() => {
@@ -306,7 +322,6 @@ function DeskNote({
   // a habit isn't thrown away when done: it gets an ink stamp, then lifts off until next time
   const habit = note.repeat.kind !== 'none';
   const [stamped, setStamped] = useState(false);
-  const after = streak([...note.doneDays, dayKey(new Date())], new Date());
   const done = () => {
     if (leaving || stamped) return;
     if (!habit) {
@@ -444,27 +459,29 @@ function DeskNote({
             <span className="live" /> NOW · {fmtTime(due).toUpperCase()}
             {active && <span className="keys">{snoozing ? '1–4 · esc' : 'd · s'}</span>}
           </div>
-          <h3 className="hand">
+          <ScrollArea className="pop-words" cap>
+          <h3 className={`hand sz-${handSize(note.text)}`}>
             <motion.span
               className="write"
-              initial={note.pin ? false : { clipPath: 'inset(0 100% 0 0)' }}
-              animate={{ clipPath: 'inset(0 0% 0 0)' }}
+              initial={note.pin ? false : { clipPath: 'inset(-30% 100% -30% -30%)' }}
+              animate={{ clipPath: 'inset(-30% -30% -30% -30%)' }}
               transition={{ duration: 0.7, delay: 0.4 + index * 0.12, ease: 'easeOut' }}
             >
               {note.text}
             </motion.span>
           </h3>
+          </ScrollArea>
           {(note.link || (note.items?.length ?? 0) > 0) && (
             <div className="extras">
               {note.link && <LinkChip url={note.link} />}
               {(note.items?.length ?? 0) > 0 && <Checklist items={note.items!} max={5} onToggle={(i) => toggleItem(note, i) && setTimeout(done, 400)} />}
             </div>
           )}
-          {habit && days > 1 && !stamped && <p>{days} days in a row. nice.</p>}
+          {many && !stamped && count > 0 && <p>{count < goal ? `${count} of ${goal} today` : `${count} today already`}</p>}
           {stamped && (
             <div className="pressed">
               <Stamp size={54} angle={(note.look.tearSeed % 24) - 12} press={!still} />
-              {after > 1 && <span className="hand">day {after}</span>}
+              {many && <span className="hand">{count + 1} today</span>}
             </div>
           )}
           {note.snoozeCount > 1 && <p>{note.snoozeCount >= 5 ? 'this one keeps coming back. tomorrow morning?' : note.snoozeCount >= 3 ? 'still on your mind. that\'s okay.' : 'no rush, it\'ll keep.'}</p>}

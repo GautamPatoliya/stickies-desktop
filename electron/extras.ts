@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell, type IpcMainInvokeEvent } from 'electron';
 import { safeLink } from '../shared/extras';
+import { toWholeDay } from '../shared/sense';
 import { normalizeNote, normalizeSettings } from '../shared/store';
 import type { Note, Settings } from '../shared/types';
 import type { AppState } from './state';
@@ -97,9 +98,11 @@ export function registerExtras(getState: () => AppState) {
     fs.writeFileSync(path.join(safety, `before-restore-${Date.now()}.json`), JSON.stringify(before));
     const b = pending;
     pending = null;
-    state.setNotes(() => b.notes);
+    // a backup from before habits used the whole day is brought along too
+    const merged = { ...b.settings, launchAtLogin: state.settings.launchAtLogin, onboarded: true, wholeDay: true };
+    state.setNotes(() => (b.settings.wholeDay ? b.notes : toWholeDay(b.notes, merged)));
     // this computer's own choices stay: starting with the computer, onboarding
-    state.setSettings({ ...b.settings, launchAtLogin: state.settings.launchAtLogin, onboarded: true });
+    state.setSettings(merged);
     return { ok: true, notes: b.notes.length };
   });
 

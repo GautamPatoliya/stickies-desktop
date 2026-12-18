@@ -4,6 +4,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, session, she
 import { DataRoot } from '../shared/store';
 import { completeNote, createNote, restoreNote, snoozeNote, snoozeUntil } from '../shared/notes';
 import { describeWhen } from '../shared/parse';
+import { firstLine } from '../shared/lines';
 import type { Note, NoteDraft, Settings } from '../shared/types';
 import { AppState, broadcast } from './state';
 import { startScheduler } from './scheduler';
@@ -12,7 +13,8 @@ import { holdFor, type HoldReason, type PresenceSignals } from '../shared/hold';
 import { readDaybookProfile } from './daybook';
 import { registerExtras } from './extras';
 import { TrayFace } from './tray-face';
-import { checkForUpdates, getUpdateState, installUpdate, onUpdateState, readChangelog, setupUpdater, updateLater } from './updater';
+import { checkForUpdates, getUpdateState, installUpdate, justUpdated, lookAgainSoon, onUpdateState, readChangelog, setDesk, setupUpdater, updateLater } from './updater';
+import { isOffer } from '../shared/update-rules';
 import { feedbackGmailUrl } from '../shared/feedback';
 import { hasRendererExport, rendererOutDir, startStaticServer, UI_PORT } from './static-server';
 
@@ -57,6 +59,7 @@ if (!app.requestSingleInstanceLock()) {
 /* ---------------- windows ---------------- */
 
 function openWall(r?: string) {
+  lookAgainSoon();
   const target = r ?? (state.settings.onboarded ? '/' : '/onboarding/');
   if (wall && !wall.isDestroyed()) {
     if (r) void wall.loadURL(route(r));
@@ -67,8 +70,9 @@ function openWall(r?: string) {
   wall = new BrowserWindow({
     width: 1240,
     height: 820,
-    minWidth: 980,
-    minHeight: 680,
+    // narrow enough to keep beside your work, like a strip of notes
+    minWidth: 420,
+    minHeight: 520,
     show: false,
     title: 'Stickies',
     backgroundColor: '#faf7f1',
@@ -84,6 +88,7 @@ function openWall(r?: string) {
   wall.on('enter-full-screen', sendFs);
   wall.on('leave-full-screen', sendFs);
   wall.webContents.on('did-finish-load', sendFs);
+  wall.on('focus', syncOffer);
   wall.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();
@@ -152,11 +157,27 @@ function syncHold() {
   refreshTray();
 }
 
+/**
+ * A new version shows in the window if that's where you are. If not (Stickies starts hidden and
+ * mostly stays in the tray), it lands on the desktop like any other note until the window has shown it.
+ */
+let offerSeen: string | null = null;
+function syncOffer() {
+  const u = getUpdateState();
+  const offer = isOffer(u) && state.settings.onboarded;
+  if (u.later) offerSeen = null;
+  if (offer && wall && !wall.isDestroyed() && wall.isVisible() && wall.isFocused()) offerSeen = u.next!;
+  const desk = offer && offerSeen !== u.next;
+  if (desk === u.desk) return;
+  setDesk(desk);
+  syncOverlay();
+}
+
 function syncOverlay() {
   if (!overlay || overlay.isDestroyed()) return;
   // the overlay itself decides how to show held notes (hidden while presenting, edge tab in quiet / focus)
   const hasDue = state.notes.some((n) => n.state === 'due');
-  if (hasDue) {
+  if (hasDue || getUpdateState().desk) {
     if (!overlay.isVisible()) overlay.showInactive();
     killPhantomTitleBar(overlay);
   }
@@ -234,7 +255,7 @@ function refreshTray() {
   const nx = nextNote();
   const paused = !!state.settings.pausedUntil && new Date(state.settings.pausedUntil) > new Date();
   face?.setState({ asleep: paused || hold !== null, due: state.notes.some((n) => n.state === 'due') });
-  const label = nx ? `next · ${nx.text} · ${describeWhen(new Date(nx.dueAt!), { kind: 'none' })}` : 'nothing coming up';
+  const label = nx ? `next · ${firstLine(nx.text)} · ${describeWhen(new Date(nx.dueAt!), { kind: 'none' })}` : 'nothing coming up';
   const held = hold === 'presenting' ? ', holding notes while you present' : hold === 'focus' ? ', Focus is on' : '';
   tray.setToolTip(`Stickies, ${label}${held}`);
   tray.setContextMenu(
@@ -265,7 +286,7 @@ function updateMenu(): Electron.MenuItemConstructorOptions[] {
   const open = () => openWall('/updates/');
   if (u.phase === 'ready') return [{ label: `Restart to update to ${u.next}`, click: () => void installUpdate() }, { label: 'What’s new…', click: open }];
   if (u.phase === 'downloading') return [{ label: `Downloading ${u.next}… ${u.percent ?? 0}%`, click: open }];
-  if (u.phase === 'available') return [{ label: `Get Stickies ${u.next}…`, click: open }];
+  if (u.phase === 'available') return [{ label: `Get Stickies ${u.next}…`, click: () => openWall() }];
   return [{ label: 'Check for updates…', click: () => { openWall('/updates/'); void checkForUpdates(); } }];
 }
 
@@ -287,7 +308,7 @@ function registerIpc() {
   ipcMain.handle('notes:snooze', (_e, p: { id: string; minutes?: number; at?: string }) =>
     state.updateNote(p.id, (n) => (p.at ? snoozeUntil(n, new Date(p.at)) : snoozeNote(n, p.minutes ?? 15))),
   );
-  ipcMain.handle('notes:restore', (_e, id: string) => state.updateNote(id, (n) => restoreNote(n)));
+  ipcMain.handle('notes:restore', (_e, id: string) => state.updateNote(id, (n) => restoreNote(n, state.settings)));
   ipcMain.handle('notes:delete', (_e, id: string) => state.setNotes((l) => l.filter((n) => n.id !== id)));
 
   ipcMain.handle('settings:get', () => state.settings);
@@ -364,10 +385,12 @@ function registerIpc() {
   ipcMain.handle('updates:install', () => {
     const r = installUpdate();
     // the installer needs every window gone: let the wall close instead of hiding
-    if (r.ok && getUpdateState().canInstallInPlace && app.isPackaged) quitting = true;
+    if (r.ok && getUpdateState().phase === 'ready' && app.isPackaged) quitting = true;
     return r;
   });
   ipcMain.handle('updates:later', () => updateLater());
+  ipcMain.handle('updates:show', () => openWall());
+  ipcMain.handle('updates:welcomed', () => justUpdated(undefined));
   // Mac: the old app must be closed before the new one can replace it in Applications
   ipcMain.handle('updates:quit', () => {
     quitting = true;
@@ -390,7 +413,7 @@ function openedHidden() {
 /* ---------------- boot ---------------- */
 
 /** Drop cached UI files once per app version so an update cannot keep serving the previous build's flight payloads. */
-async function refreshUiCacheAfterUpdate() {
+async function refreshUiCacheAfterUpdate(): Promise<string | undefined> {
   const stampPath = path.join(app.getPath('userData'), 'ui-cache-version');
   const version = app.getVersion();
   let stamped = '';
@@ -399,14 +422,15 @@ async function refreshUiCacheAfterUpdate() {
   } catch {
     stamped = '';
   }
-  if (stamped === version) return;
+  if (stamped === version) return undefined;
   await session.defaultSession.clearCache();
   fs.writeFileSync(stampPath, version, 'utf8');
+  return stamped || undefined;
 }
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  await refreshUiCacheAfterUpdate();
+  const cameFrom = await refreshUiCacheAfterUpdate();
   if (process.platform === 'darwin') app.dock?.setIcon(asset('app-icon.png'));
   state = new AppState(new DataRoot(app.getPath('userData')));
 
@@ -452,7 +476,11 @@ app.whenReady().then(async () => {
   refreshTray();
   setInterval(refreshTray, 60_000);
   applyLoginItem();
-  onUpdateState(() => refreshTray());
+  onUpdateState(() => {
+    refreshTray();
+    syncOffer();
+  });
+  if (cameFrom && state.settings.onboarded) justUpdated(cameFrom);
   setupUpdater();
 
   if (!state.settings.onboarded || !openedHidden()) openWall();

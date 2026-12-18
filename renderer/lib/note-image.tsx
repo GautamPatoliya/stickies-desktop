@@ -10,6 +10,7 @@
  * or covered, and looks the same on every computer.
  */
 
+import { handSize, type HandSize } from '@shared/lines';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describeRepeat } from '@shared/habits';
 import { linkLabel } from '@shared/extras';
@@ -50,18 +51,19 @@ async function fontsReady() {
 function wrap(ctx: Ctx, text: string, max: number): Line[] {
   const out: Line[] = [];
   for (const para of text.split('\n')) {
-    let line = '';
+    // an indent someone typed is kept, on the first row of that line
+    let line = para.match(/^\s+(?=\S)/)?.[0].replace(/\t/g, '    ') ?? '';
     const push = () => {
       out.push({ text: line, width: ctx.measureText(line).width });
       line = '';
     };
     for (const word of para.split(/\s+/).filter(Boolean)) {
-      const tryLine = line ? `${line} ${word}` : word;
+      const tryLine = line.trim() ? `${line} ${word}` : line + word;
       if (ctx.measureText(tryLine).width <= max) {
         line = tryLine;
         continue;
       }
-      if (line) push();
+      if (line.trim()) push();
       if (ctx.measureText(word).width <= max) {
         line = word;
         continue;
@@ -71,20 +73,20 @@ function wrap(ctx: Ctx, text: string, max: number): Line[] {
         line += ch;
       }
     }
-    if (line || !out.length) push();
+    // an empty line stays an empty line
+    if (line || !para.trim()) push();
   }
   return out;
 }
 
 /** Same steps as the wall's title sizes (.sz-xl … .sz-xs). */
-function titleSize(text: string): { size: number; lh: number } {
-  const n = text.length;
-  if (n <= 18) return { size: 32, lh: 1.02 };
-  if (n <= 40) return { size: 27, lh: 1.06 };
-  if (n <= 80) return { size: 23, lh: 1.1 };
-  if (n <= 140) return { size: 20, lh: 1.14 };
-  return { size: 19, lh: 1.16 };
-}
+const TITLE: Record<HandSize, { size: number; lh: number }> = {
+  xl: { size: 32, lh: 1.02 },
+  l: { size: 27, lh: 1.06 },
+  m: { size: 23, lh: 1.1 },
+  s: { size: 20, lh: 1.14 },
+  xs: { size: 19, lh: 1.16 },
+};
 
 function svgImage(markup: string, css = ''): Promise<HTMLImageElement> {
   const withNs = markup.includes('xmlns=') ? markup : markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -306,7 +308,7 @@ export async function buildNoteImage(note: Note, backdrop: Backdrop = 'wall'): P
   const onLine = (b: number) => (firstRule === null ? b : firstRule + RULE * Math.max(0, Math.ceil((b + 3 - firstRule) / RULE)) - 3);
   const step = (natural: number) => (firstRule === null ? natural : RULE * Math.max(1, Math.ceil(natural / RULE - 0.25)));
 
-  const { size, lh } = titleSize(note.text);
+  const { size, lh } = TITLE[handSize(note.text)];
   measure.font = `700 ${size}px Caveat`;
   const title = wrap(measure, note.text, inner);
   const titleBase: number[] = [];

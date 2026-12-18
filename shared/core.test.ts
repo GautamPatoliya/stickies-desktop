@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseInput, pickColor } from './parse';
 import { nextOccurrence, catchUp, streak, isQuietTime } from './recur';
-import { completeNote, createNote, snoozeNote } from './notes';
-import { DEFAULT_SETTINGS, type NoteColor, type Settings } from './types';
+import { completeNote, createNote, restoreNote, snoozeNote, stopHabit, undoLast } from './notes';
+import { DEFAULT_SETTINGS, type Note, type NoteColor, type Settings } from './types';
 import { firstDue, STARTERS } from './starters';
 import { holdFor } from './hold';
-import { describeRepeat, habitLine, lastWeek } from './habits';
-import { EMPTY_WHEN, addDays, describe, dueFrom, fmtMinutes, isPast, midnight } from './when';
+import { countOn, describeRepeat, habitLine, lastWeek, timesOn } from './habits';
+import { goalToday, hunch, nextFor, noticed, rhythm, roomFor, toWholeDay, usualPerDay } from './sense';
+import { greet, type Moment } from './greet';
+import { dayAsText, doneCount, historyByDay } from './history';
+import { handSize, nextListLine } from './lines';
+import { joinNote, splitNote } from './extras';
+import { EMPTY_WHEN, addDays, describe, dueFrom, fmtMinutes, isPast, midnight, parseClock } from './when';
 import { isWorkTime } from './recur';
 
 // Tuesday 8 Dec 2026, 4:18 pm local
@@ -120,17 +125,124 @@ test('hold: presenting beats focus beats quiet hours', () => {
   assert.equal(holdFor(day, { ...s, pausedUntil: new Date(day.getTime() + 60_000).toISOString() }, none), 'presenting');
 });
 
-test('habits: repeat labels, week row, kind lines', () => {
+test('habits: repeat labels', () => {
   assert.equal(describeRepeat({ kind: 'interval', minutes: 120 }, true), 'every 2h · work hours');
   assert.equal(describeRepeat({ kind: 'interval', minutes: 90 }, false), 'every 1h 30m');
   assert.equal(describeRepeat({ kind: 'weekly', days: [1, 4] }, false), 'mon, thu');
-  const week = lastWeek(['2026-12-07', '2026-12-08'], NOW);
-  assert.equal(week.length, 7);
-  assert.deepEqual(week.slice(-2).map((d) => d.done), [true, true]);
-  assert.equal(week[6].today, true);
-  assert.equal(habitLine({ doneDays: ['2026-12-07', '2026-12-08'] }, NOW), '2 days in a row');
-  assert.equal(habitLine({ doneDays: ['2026-12-01'] }, NOW), 'fresh start today');
-  assert.equal(habitLine({ doneDays: [] }, NOW), 'first one today');
+});
+
+test('a habit done many times a day is counted through the day, not as a streak', () => {
+  let n = createNote({ text: 'drink water', dueAt: NOW.toISOString(), repeat: { kind: 'interval', minutes: 120 }, workOnly: true }, S, NOW);
+  assert.equal(roomFor(n, S), 4); // 10 am to 7 pm
+  assert.equal(habitLine(n, NOW, 4), 'none yet today');
+  const at = (h: number, m = 0) => new Date(2026, 11, 8, h, m);
+  for (const t of [at(11), at(13, 5), at(15, 30)]) n = completeNote(n, S, t);
+  assert.equal(countOn(n, '2026-12-08'), 3);
+  assert.equal(n.doneDays.length, 1);
+  assert.deepEqual(timesOn(n, '2026-12-08').map((d) => d.getHours()), [11, 13, 15]);
+  assert.equal(habitLine(n, NOW, 4), '1 more would be a good day');
+  n = completeNote(n, S, NOW);
+  assert.equal(habitLine(n, NOW, 4), "that's today covered");
+  // a slip of the finger can be taken back, and the day goes once nothing is left
+  for (let i = 0; i < 4; i++) n = undoLast(n, NOW);
+  assert.equal(countOn(n, '2026-12-08'), 0);
+  assert.deepEqual(n.doneDays, []);
+  // nothing today: yesterday is never touched
+  const old = { ...n, doneLog: [Math.floor(+new Date(2026, 11, 7, 12) / 60_000)], doneDays: ['2026-12-07'] };
+  assert.deepEqual(undoLast(old, NOW), old);
+});
+
+test('a once-a-day habit says when it was done; days off are not misses', () => {
+  const lunch = createNote({ text: 'lunch break', dueAt: NOW.toISOString(), repeat: { kind: 'workdays' } }, S, NOW);
+  assert.equal(habitLine(lunch, NOW, 4), '');
+  const done = completeNote(lunch, S, new Date(2026, 11, 8, 13, 34));
+  assert.equal(habitLine(done, NOW, 4), 'done at 1:34 pm');
+  const week = lastWeek({ ...done, doneDays: ['2026-12-07', '2026-12-08'] }, NOW, S.workingDays);
+  assert.deepEqual(week.map((d) => d.count), [0, 0, 0, 0, 0, 1, 1]);
+  assert.deepEqual(week.map((d) => d.off), [false, false, false, true, true, false, false]); // wed … sat, sun … tue
+});
+
+test('looking back: each day shows its notes and how often habits were done', () => {
+  const at = (d: number, h: number) => new Date(2026, 11, d, h);
+  const none = { kind: 'none' } as const;
+  const report = completeNote(createNote({ text: 'send the report', dueAt: null, repeat: none }, S, NOW), S, at(7, 16));
+  let water = createNote({ text: 'drink water', dueAt: null, repeat: { kind: 'interval', minutes: 120 } }, S, NOW);
+  for (const t of [at(7, 11), at(7, 13), at(8, 11)]) water = completeNote(water, S, t);
+  water = { ...water, doneDays: ['2026-12-01', ...water.doneDays] }; // from before times were kept
+  const h = historyByDay([water, report]);
+  assert.deepEqual(h.get('2026-12-07')!.map((e) => [e.kind, e.times.length]), [['note', 1], ['habit', 2]]);
+  assert.equal(doneCount(h.get('2026-12-07')), 3);
+  assert.equal(doneCount(h.get('2026-12-01')), 1);
+  assert.equal(doneCount(undefined), 0);
+  assert.match(dayAsText('2026-12-07', h.get('2026-12-07')!), /^Monday,? 7 December\n- send the report \(4:00 pm\)\n- drink water \(2 times\)$/);
+  // a stopped habit keeps its days, and comes back with a next time
+  const stopped = stopHabit(water, at(8, 17));
+  assert.deepEqual(historyByDay([stopped]).get('2026-12-08')!.map((e) => e.kind), ['stopped', 'habit']);
+  assert.ok(new Date(restoreNote(stopped, S, NOW).dueAt!) > NOW);
+  assert.equal(restoreNote(report, S, NOW).dueAt, null);
+});
+
+test('a note stays the way it was typed: lines, numbers, indents and gaps', () => {
+  const typed = 'Sprint plan:\n1. fix login\n2. ship  the build\n\n   with notes\n3. tell QA';
+  const s = splitNote(typed);
+  assert.equal(s.body, typed);
+  assert.deepEqual(s.items, []);
+  const p = parseInput(s.body, NOW);
+  assert.equal(p.title, typed);
+  assert.equal(p.dueAt, null);
+  const n = createNote({ text: p.title, dueAt: null, repeat: { kind: 'none' } }, S, NOW);
+  assert.equal(n.text, typed);
+  assert.equal(splitNote(joinNote(n)).body, typed);
+  assert.equal(parseInput('great work, team!', NOW).title, 'great work, team!');
+});
+
+test('a time is read from the heading or the last line, never out of a list', () => {
+  const a = parseInput('release prep friday 4pm\n1. tag the build\n2. call ops at 3pm', NOW);
+  assert.equal(a.title, 'release prep\n1. tag the build\n2. call ops at 3pm');
+  assert.equal(a.dueAt?.getDay(), 5);
+  assert.equal(a.dueAt?.getHours(), 16);
+  assert.equal(parseInput('review friday 4pm:\n1. demo', NOW).title, 'review:\n1. demo');
+  const b = parseInput('1. expenses\n2. timesheet\ntomorrow 11am', NOW);
+  assert.equal(b.title, '1. expenses\n2. timesheet');
+  assert.equal(b.dueAt?.getHours(), 11);
+  const c = parseInput('1. call at 3pm\n2. email at 5pm', NOW);
+  assert.equal(c.title, '1. call at 3pm\n2. email at 5pm');
+  assert.equal(c.dueAt, null);
+});
+
+test('dashes at the end are steps; dashes between lines stay put; the link leaves its line clean', () => {
+  const mixed = 'Agenda\n- numbers\nNotes\nall good';
+  assert.equal(splitNote(mixed).body, mixed);
+  const s = splitNote('read this https://example.com/a, then reply\nthanks\n- one\n- two');
+  assert.equal(s.body, 'read this, then reply\nthanks');
+  assert.equal(s.link, 'https://example.com/a');
+  assert.equal(s.items.length, 2);
+  assert.equal(splitNote('plan\nhttps://example.com/a\ndone').body, 'plan\ndone');
+});
+
+test('Enter continues a list and an empty item ends it', () => {
+  const end = (v: string) => nextListLine(v, v.length);
+  assert.equal(end('1. one')?.value, '1. one\n2. ');
+  assert.equal(end('x\n  9) nine')?.value, 'x\n  9) nine\n  10) ');
+  assert.equal(end('- a')?.value, '- a\n- ');
+  assert.deepEqual(end('1. one\n2. '), { value: '1. one\n', caret: 7 });
+  assert.equal(end('plain words'), null);
+  assert.deepEqual(nextListLine('1. one two', 6), { value: '1. one\n2. two', caret: 10 });
+  assert.equal(handSize('call'), 'xl');
+  assert.notEqual(handSize('1. a\n2. b\n3. c'), 'xl');
+});
+
+test('a typed clock time reads the way an office would', () => {
+  const t = (s: string) => { const m = parseClock(s); return m === null ? null : fmtMinutes(m); };
+  assert.equal(t('4:30'), '4:30 pm');
+  assert.equal(t('9'), '9:00 am');
+  assert.equal(t('430pm'), '4:30 pm');
+  assert.equal(t('16:05'), '4:05 pm');
+  assert.equal(t('12 am'), '12:00 am');
+  assert.equal(t('12'), '12:00 pm');
+  assert.equal(t('04:30'), '4:30 am');
+  assert.equal(t('25:00'), null);
+  assert.equal(t('soon'), null);
 });
 
 test('when: picker parts turn into the right first time', () => {
@@ -146,7 +258,7 @@ test('when: picker parts turn into the right first time', () => {
   // a picked day in the past is flagged, not silently moved
   assert.equal(isPast({ ...EMPTY_WHEN, day: midnight(now), minutes: 9 * 60 }, now), true);
   assert.equal(describe({ ...EMPTY_WHEN, day: addDays(midnight(now), 1), minutes: 21 * 60 + 30 }, now), 'tomorrow at 9:30 pm');
-  assert.equal(describe({ ...EMPTY_WHEN, repeat: { kind: 'interval', minutes: 120 } }, now), 'every 2 hours, in work hours');
+  assert.equal(describe({ ...EMPTY_WHEN, repeat: { kind: 'interval', minutes: 120 } }, now), 'every 2 hours');
   assert.equal(describe({ day: null, minutes: 600, repeat: { kind: 'workdays' }, workOnly: false }, now), 'tomorrow at 10:00 am · every work day');
   // weekly mon+thu from a Tuesday afternoon: Thursday
   assert.equal(at(dueFrom({ ...EMPTY_WHEN, minutes: 600, repeat: { kind: 'weekly', days: [1, 4] } }, now)), '10 10:00');
@@ -293,4 +405,146 @@ test('feedback opens a filled Gmail compose', () => {
   const noName = feedbackDraft({ ...ctx, name: ' ' });
   assert.equal(noName.subject, 'Stickies feedback (v1.0.0)');
   assert.ok(!noName.body.includes('This is'));
+});
+
+/* ---------------- sense ---------------- */
+
+const water = (over: Partial<Note> = {}) => ({ ...createNote({ text: 'drink water', dueAt: null, repeat: { kind: 'interval', minutes: 120 } }, S, new Date(2026, 10, 1, 9)), ...over });
+const stamp = (d: number, h: number, m = 0) => Math.floor(+new Date(2026, 11, d, h, m) / 60_000);
+const days = (ds: number[], hs: number[]) => ds.flatMap((d) => hs.map((h) => stamp(d, h)));
+const on = (h: number, m = 0) => new Date(2026, 11, 8, h, m);
+
+test('glasses start from the day minus quiet hours', () => {
+  assert.equal(goalToday(water(), on(8), S), 7); // 8 am to 10 pm, every 2h
+  assert.equal(goalToday(water(), on(8), { ...S, quietStartMin: 20 * 60 }), 6);
+  assert.equal(goalToday(water(), on(8), { ...S, quietStartMin: 60, quietEndMin: 9 * 60 }), 8); // quiet from 1 am
+  assert.equal(goalToday(water({ workOnly: true }), on(10), S), 4);
+});
+
+test('glasses lean to what this person drinks, one small step up', () => {
+  const some = water({ doneLog: days([1, 2, 3, 4, 7], [10, 13, 17]) });
+  assert.equal(Math.round(usualPerDay(some, on(8), S)!), 3);
+  assert.equal(goalToday(some, on(8), S), 4);
+  const lots = water({ doneLog: days([2, 3, 4, 7], [8, 9, 10, 11, 12, 14, 16, 18, 20]) });
+  assert.equal(goalToday(lots, on(8), S), 9);
+  assert.equal(goalToday(some, on(8), { ...S, learn: false }), 7);
+  // two days is not a habit yet
+  assert.equal(usualPerDay(water({ doneLog: days([4, 7], [10, 13]) }), on(8), S), null);
+  // started over: the past no longer counts
+  assert.equal(usualPerDay(some, on(8), { ...S, learnFrom: stamp(8, 0) }), null);
+});
+
+test('as the day runs out, glasses that no longer fit are let go; ones drunk always stay', () => {
+  const two = water({ doneLog: [stamp(8, 10), stamp(8, 13)], doneDays: ['2026-12-08'] });
+  assert.equal(goalToday(two, on(13), S), 7);
+  assert.equal(goalToday(two, on(20), S), 4);
+  assert.equal(goalToday(two, on(21, 30), S), 2);
+  assert.equal(goalToday(two, on(23), S), 2);
+  assert.equal(goalToday(water(), on(23), S), 1);
+  // started this afternoon: the morning was never missed
+  assert.equal(goalToday(water({ createdAt: on(16).toISOString() }), on(16), S), 3);
+});
+
+test('a habit comes back sooner when behind, later when ahead, and never in quiet hours', () => {
+  const gap = (n: Note, now: Date, s = S) => (+nextFor(n, now, s)! - +now) / 60_000;
+  const none = water();
+  const ahead = water({ doneLog: days([8], [8, 9, 10, 11, 12, 13]), doneDays: ['2026-12-08'] });
+  assert.ok(gap(none, on(14)) < 120);
+  assert.ok(gap(ahead, on(14)) > 120);
+  assert.equal(gap(none, on(14), { ...S, learn: false }), 120);
+  for (let h = 0; h < 24; h++) {
+    const at = nextFor(none, on(h, 20), S)!;
+    assert.ok(at > on(h, 20));
+    assert.ok(at.getHours() >= 8 && at.getHours() < 22, `${h}: ${at}`);
+  }
+  // a time someone chose never moves
+  const lunch = createNote({ text: 'lunch', dueAt: on(13, 30).toISOString(), repeat: { kind: 'workdays' } }, S, on(9));
+  assert.deepEqual([nextFor(lunch, on(13, 40), S)!.getHours(), nextFor(lunch, on(13, 40), S)!.getMinutes()], [13, 30]);
+});
+
+test('it stays away from the time of day a habit keeps being put off', () => {
+  const log = days([1, 2, 3, 4, 7], [10, 12, 16]);
+  const plain = nextFor(water({ doneLog: log }), on(12), S)!;
+  const at = Math.floor(+plain / 60_000) % 1440;
+  const off = [1, 2, 3, 4, 7].map((d) => Math.floor(+new Date(2026, 11, d, plain.getHours(), plain.getMinutes()) / 60_000));
+  const moved = nextFor(water({ doneLog: log, snoozeLog: off }), on(12), S)!;
+  assert.notEqual(Math.floor(+moved / 60_000) % 1440, at);
+  const put = snoozeNote(water(), 15, on(14));
+  assert.equal(put.snoozeLog!.length, 1);
+  assert.equal(snoozeNote(createNote({ text: 'x', dueAt: null, repeat: { kind: 'none' } }, S, NOW), 15, NOW).snoozeLog, undefined);
+});
+
+test('old habits move to the whole day once, and come sooner if they were waiting for work', () => {
+  const eve = on(19, 30);
+  const n = water({ workOnly: true, dueAt: new Date(2026, 11, 9, 11).toISOString() });
+  const [moved] = toWholeDay([n], S, eve);
+  assert.equal(moved.workOnly, false);
+  assert.ok(new Date(moved.dueAt!) < new Date(n.dueAt!));
+  const one = createNote({ text: 'report', dueAt: null, repeat: { kind: 'none' }, workOnly: true }, S, NOW);
+  assert.equal(toWholeDay([one], S, eve)[0], one);
+});
+
+const doneOn = (text: string, d: Date): Note => completeNote(createNote({ text, dueAt: d.toISOString(), repeat: { kind: 'none' } }, S, d), S, d);
+
+test('a note written every friday is offered on friday, at its usual time, and only then', () => {
+  const fri = (d: number, m = 11) => new Date(2026, m, d, 16, 0);
+  const past = [doneOn('submit timesheet', fri(27, 10)), doneOn('Submit timesheet 2', fri(4)), doneOn('call the vendor', fri(4))];
+  const now = new Date(2026, 11, 11, 11, 0);
+  const h = hunch(past, now, S)!;
+  assert.equal(h.key, 'submit timesheet');
+  assert.equal(h.at!.getHours(), 16);
+  assert.match(h.why, /fridays/);
+  assert.equal(hunch(past, new Date(2026, 11, 10, 11), S), null);
+  assert.equal(hunch(past, now, S, (k) => k === 'submit timesheet'), null);
+  assert.equal(hunch([...past, createNote({ text: 'submit timesheet', dueAt: null, repeat: { kind: 'none' } }, S, now)], now, S), null);
+  assert.equal(hunch(past, now, { ...S, learn: false }), null);
+  assert.equal(hunch(past, new Date(2026, 11, 11, 18), S)!.at, null);
+});
+
+test('it only says what it has really seen', () => {
+  assert.deepEqual(noticed([water()], NOW, S), []);
+  assert.equal(rhythm([water()], NOW, S), null);
+  const busy = Array.from({ length: 12 }, (_, i) => doneOn(`thing ${i}`, new Date(2026, 10, 16 + i, 11, 10)));
+  const said = noticed([...busy, water({ doneLog: days([1, 2, 3, 4, 7], [10, 13, 17]) })], NOW, S);
+  assert.match(said[0], /around 11 am/);
+  assert.ok(said.some((x) => /about 3 times a day, the first near 10 am/.test(x)), said.join(' | '));
+  assert.deepEqual(noticed(busy, NOW, { ...S, learn: false }), []);
+});
+
+test('the greeting changes from day to day and follows the moment', () => {
+  const m = (now: Date, o: Partial<Moment> = {}): Moment => ({ now, settings: { ...S, name: 'asha' }, left: 4, due: 0, done: 1, usual: null, next: 60, since: 60, stride: false, ...o });
+  const week = [7, 8, 9, 10, 11].map((d) => greet(m(new Date(2026, 11, d, 14))));
+  for (let i = 1; i < week.length; i++) assert.notEqual(week[i], week[i - 1]);
+  assert.ok(week.every((w) => w.includes('asha')));
+  const moment = [m(on(14)), m(on(14), { since: 1 }), m(on(14), { left: 0 }), m(on(14), { due: 4 }), m(on(14), { done: 9, usual: 3 }), m(on(14), { since: 9000 }), m(on(23)), m(on(20)), m(new Date(2026, 11, 13, 14))].map(greet);
+  assert.equal(new Set(moment).size, moment.length, moment.join(' | '));
+});
+
+/* ---------- updates: when to look, when to tell ---------- */
+
+import { isLater, isOffer, isStale, retryIn, tomorrow } from './update-rules';
+
+test('a failed update check tries again in a minute, not in hours', () => {
+  assert.equal(retryIn(1), 60_000);
+  assert.ok(retryIn(2) > retryIn(1) && retryIn(9) === 60 * 60_000);
+  assert.ok(isStale(null, 0, 0));
+  assert.ok(isStale(1000, 1, 2000), 'any failure is worth another look');
+  assert.ok(!isStale(1000, 0, 2000));
+});
+
+test('putting an update off lasts until morning, for that version only', () => {
+  const now = new Date(2026, 11, 18, 15, 0);
+  const l = { version: '1.2.0', until: +tomorrow(now) };
+  assert.equal(tomorrow(now).toString(), new Date(2026, 11, 19, 8, 0).toString());
+  assert.ok(isLater(l, '1.2.0', +now));
+  assert.ok(!isLater(l, '1.3.0', +now), 'a newer one is new news');
+  assert.ok(!isLater(l, '1.2.0', +new Date(2026, 11, 19, 9, 0)));
+});
+
+test('an update is offered when there is something to do, not while it downloads', () => {
+  assert.ok(!isOffer({ phase: 'downloading', next: '1.2.0', later: false }));
+  assert.ok(isOffer({ phase: 'ready', next: '1.2.0', later: false }));
+  assert.ok(isOffer({ phase: 'available', next: '1.2.0', later: false }));
+  assert.ok(!isOffer({ phase: 'ready', next: '1.2.0', later: true }));
+  assert.ok(!isOffer(null));
 });

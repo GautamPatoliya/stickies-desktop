@@ -12,15 +12,21 @@ import { WhenPicker } from '@/components/When';
 import { randomLook } from '@shared/look';
 import { parseInput, pickColor } from '@shared/parse';
 import { joinNote, linkLabel, splitNote } from '@shared/extras';
+import { firstLine, handSize, type HandSize } from '@shared/lines';
+import { forceKey, inList, onNoteEnter } from '@/lib/note-keys';
+import { ScrollArea } from '@/components/ScrollArea';
+import type { TapeMark } from '@/components/TimeTape';
 import { LinkChip } from '@/components/NoteExtras';
 import { COLORS, HOLDS, PIN_COLORS, type Note, type NoteColor, type Paper as PaperKind, type Repeat, type Settings } from '@shared/types';
-import { EMPTY_WHEN, describe, dueFrom, isPast, whenFromDate, type When } from '@shared/when';
+import { EMPTY_WHEN, describe, dueFrom, isPast, midnight, whenFromDate, type When } from '@shared/when';
 
 /** What to open the composer with: nothing (a new note), a note to edit, or a repeat preset (new habit). */
 export interface ComposerInit {
   note?: Note;
   repeat?: Repeat;
   workOnly?: boolean;
+  /** a time picked on the day strip, for today */
+  minutes?: number;
   /** opened from the + button: the note grows out of it and goes back into it */
   fromButton?: boolean;
 }
@@ -77,7 +83,7 @@ export function ComposerHost({ settings, notes, children }: { settings: Settings
             key={openings}
             init={init}
             settings={settings}
-            recent={notes.map((n) => n.color)}
+            notes={notes}
             onClose={(didStick) => {
               setInit(null);
               if (didStick) setStuck((n) => n + 1);
@@ -90,15 +96,9 @@ export function ComposerHost({ settings, notes, children }: { settings: Settings
 }
 
 /** Handwriting gets smaller as the note fills up, like on paper. */
-function handSize(len: number) {
-  if (len <= 18) return 54;
-  if (len <= 40) return 44;
-  if (len <= 80) return 36;
-  if (len <= 140) return 30;
-  return 26;
-}
+const INK_SIZE: Record<HandSize, number> = { xl: 54, l: 44, m: 36, s: 30, xs: 26 };
 
-function Composer({ init, settings, recent, onClose }: { init: ComposerInit; settings: Settings; recent: NoteColor[]; onClose: (stuck: boolean) => void }) {
+function Composer({ init, settings, notes, onClose }: { init: ComposerInit; settings: Settings; notes: Note[]; onClose: (stuck: boolean) => void }) {
   const editing = init.note;
   const now = useNow(15_000);
   // while it animates away, clicks go straight through to the wall
@@ -114,21 +114,39 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
     editing
       ? whenFromDate(editing.dueAt ? new Date(editing.dueAt) : null, editing.repeat, editing.workOnly)
       : init.repeat
-        ? { ...EMPTY_WHEN, repeat: init.repeat, workOnly: init.workOnly ?? true, minutes: init.repeat.kind === 'interval' ? null : 9 * 60 }
-        : EMPTY_WHEN,
+        ? { ...EMPTY_WHEN, repeat: init.repeat, workOnly: init.workOnly ?? false, minutes: init.repeat.kind === 'interval' ? null : 9 * 60 }
+        : init.minutes !== undefined
+          ? { ...EMPTY_WHEN, day: midnight(now), minutes: init.minutes }
+          : EMPTY_WHEN,
   );
   // once the picker is used it decides the time; until then, times typed in the note count
-  const [touched, setTouched] = useState(!!editing || !!init.repeat);
+  // caret on a list line: Enter writes the next one instead of sticking the note
+  const [listing, setListing] = useState(false);
+  const [touched, setTouched] = useState(!!editing || !!init.repeat || init.minutes !== undefined);
 
   // an edited note keeps its words exactly; a new one has its time phrases read out
   // a link and "- steps" are split out first; times are read from the words that are left
   const split = useMemo(() => splitNote(text), [text]);
   const parsed = useMemo(() => (!editing && split.body ? parseInput(split.body) : null), [split.body, editing]);
+  const recent = useMemo(() => notes.map((n) => n.color), [notes]);
   const color = chosenColor ?? pickColor(text, recent);
   const repeat: Repeat = touched ? when.repeat : (parsed?.repeat ?? { kind: 'none' });
   const past = touched && isPast(when, now);
   const title = (editing ? split.body : parsed?.title || split.body) || (split.link ? linkLabel(split.link) : '') || (split.items.length ? 'checklist' : '');
   const summary = touched ? describe(when, now) : parsed && (parsed.dueAt || parsed.repeat.kind !== 'none') ? parsed.summary : null;
+
+  // what's already on the day being picked, so the tape can show it
+  const onDay = (when.day ?? now).toDateString();
+  const marks = useMemo<TapeMark[]>(
+    () =>
+      notes
+        .filter((n) => n.state !== 'done' && n.dueAt && n.id !== editing?.id && new Date(n.dueAt).toDateString() === onDay)
+        .map((n) => {
+          const d = new Date(n.dueAt!);
+          return { minutes: d.getHours() * 60 + d.getMinutes(), color: n.color, text: firstLine(n.text) };
+        }),
+    [notes, onDay, editing?.id],
+  );
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -209,7 +227,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
     void animate(nr, 0, { ...t, damping: 18 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const size = handSize(text.length);
+  const size = INK_SIZE[handSize(text)];
 
   return (
     <div className="composer" style={{ pointerEvents: present ? undefined : 'none' }} role="dialog" aria-modal="true" aria-label={editing ? 'edit note' : 'new note'}>
@@ -222,7 +240,8 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
         <kbd>esc</kbd>
       </motion.button>
 
-      <div className="c-stage">
+      <ScrollArea className="c-scroll">
+      <div className="c-stage" onClick={(e) => e.target === e.currentTarget && onClose(false)}>
         <div className="c-left">
           <motion.div
             ref={noteRef}
@@ -237,21 +256,19 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
             <Paper paper={paper} color={color} look={look} className="big" sticker={shownSticker} stickerSize={96}>
               <motion.div className="c-inner" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: fromButton ? 0.22 : 0.05, duration: 0.25 } }}>
                 <div className="c-kicker">{editing ? 'editing this note' : 'a new note'}</div>
-                <textarea
-                  ref={ta}
-                  className="hand"
-                  style={{ fontSize: size }}
-                  value={text}
-                  placeholder="what should i remind you?"
-                  spellCheck={false}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void stick();
-                    }
-                  }}
-                />
+                <ScrollArea className="c-write" cap>
+                  <textarea
+                    ref={ta}
+                    className="hand"
+                    style={{ fontSize: size }}
+                    value={text}
+                    placeholder="what should i remind you?"
+                    spellCheck={false}
+                    onChange={(e) => setText(e.target.value)}
+                    onSelect={(e) => setListing(inList(e.currentTarget))}
+                    onKeyDown={(e) => onNoteEnter(e, () => void stick())}
+                  />
+                </ScrollArea>
                 {(split.link || split.items.length > 0) && (
                   <div className="c-extras">
                     {split.link && <LinkChip url={split.link} still />}
@@ -290,6 +307,8 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
         <motion.aside className="c-panel" initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0, transition: { ...spring, delay: 0.06 } }} exit={{ opacity: 0, x: 20, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}>
           <WhenPicker
             bare
+            hours={settings}
+            marks={marks}
             value={when}
             now={now}
             onChange={(w) => {
@@ -350,7 +369,15 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
           </section>
           <footer className="c-foot">
             <span className="c-keys">
-              <kbd>↵</kbd> {editing ? 'save' : 'stick'} · <kbd>⇧↵</kbd> new line
+              {listing ? (
+                <>
+                  <kbd>↵</kbd> next line · <kbd>{forceKey()}</kbd> {editing ? 'save' : 'stick'}
+                </>
+              ) : (
+                <>
+                  <kbd>↵</kbd> {editing ? 'save' : 'stick'} · <kbd>⇧↵</kbd> new line
+                </>
+              )}
             </span>
             {touched && !editing && (
               <button
@@ -369,6 +396,7 @@ function Composer({ init, settings, recent, onClose }: { init: ComposerInit; set
           </footer>
         </motion.aside>
       </div>
+      </ScrollArea>
     </div>
   );
 }

@@ -55,6 +55,11 @@ export function nextOccurrence(
       const start = nextWorkStart(t, s);
       // starting a new work block: first nudge comes one interval in, not at the bell
       if (start.getTime() !== t.getTime()) t = new Date(start.getTime() + Math.min(repeat.minutes, 60) * MIN);
+    } else if (isQuietTime(t, s)) {
+      // quiet hours belong to nobody: it waits for the morning
+      const morning = atMinutes(t, s.quietEndMin);
+      if (morning < t) morning.setDate(morning.getDate() + 1);
+      t = new Date(morning.getTime() + Math.min(repeat.minutes, 60) * MIN);
     }
     return t;
   }

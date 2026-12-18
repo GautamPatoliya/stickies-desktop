@@ -52,10 +52,12 @@ The `v*` tag runs `.github/workflows/release.yml`: it builds Windows and macOS, 
 
 ## What people see
 
-- **On start, and every 4 hours,** Stickies checks GitHub for a newer release.
+- **On start, every 2 hours, after the laptop wakes and when the window opens,** Stickies checks GitHub for a newer release. A failed check tries again after 1, 3, 10, 30, then 60 minutes.
+- **The card shows in the window,** or as a note on the desktop when the window is closed or not in front (never in quiet hours, Focus or while presenting). It waits for something to do: on Windows that's when the download is ready.
+- **After an update,** the first start shows that version's highlights once.
 - **Windows** downloads it quietly; the update card says when it's ready, and **restart now** installs it and reopens Stickies on the new version.
 - **Mac** builds are unsigned, so the card offers the `.dmg` for the Mac's chip, then the steps to replace the app and the Terminal line (`xattr -cr …`) for when macOS won't open it.
-- **"later"** keeps the card away until the next start; the tray menu and the dot on the sidebar's updates button still show it.
+- **"tomorrow"** keeps the card away until 8 the next morning (a still newer version shows anyway); the tray menu and the dot on the sidebar's updates button still show it.
 
 ## Try the update flow without a release
 
@@ -65,3 +67,5 @@ STICKIES_UPDATE_PREVIEW=mac npm run dev   # download → finish installing
 ```
 
 The app pretends the next minor version is out, with sample notes. Nothing is downloaded or installed.
+
+To run the real check in a dev build, serve a folder with a `latest-mac.yml` / `latest.yml` and start with `STICKIES_UPDATE_FEED=http://127.0.0.1:8099`. The installed app ignores this.

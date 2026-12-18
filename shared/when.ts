@@ -14,7 +14,7 @@ export interface When {
   workOnly: boolean;
 }
 
-export const EMPTY_WHEN: When = { day: null, minutes: null, repeat: { kind: 'none' }, workOnly: true };
+export const EMPTY_WHEN: When = { day: null, minutes: null, repeat: { kind: 'none' }, workOnly: false };
 
 export function midnight(d: Date): Date {
   const x = new Date(d);
@@ -28,7 +28,7 @@ export function addDays(d: Date, n: number): Date {
   return x;
 }
 
-export function whenFromDate(due: Date | null, repeat: Repeat, workOnly = true): When {
+export function whenFromDate(due: Date | null, repeat: Repeat, workOnly = false): When {
   if (!due) return { ...EMPTY_WHEN, repeat, workOnly };
   return { day: midnight(due), minutes: due.getHours() * 60 + due.getMinutes(), repeat, workOnly };
 }
@@ -105,4 +105,18 @@ export function describe(w: When, now: Date): string {
   if (!due) return rep || 'no time yet';
   const at = `${dayLabel(due, now)} at ${fmtMinutes(due.getHours() * 60 + due.getMinutes())}`;
   return rep ? `${at} · ${rep}` : at;
+}
+
+/** A time someone types: "4:30", "430pm", "16:30", "9". Without am/pm, office hours decide (1–6 is afternoon). */
+export function parseClock(text: string): number | null {
+  const m = text.trim().toLowerCase().replace(/\s+/g, '').match(/^(\d{1,2})(?:[:.]?(\d{2}))?(a|p|am|pm)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  if (min > 59 || h > 23) return null;
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (m[3][0] === 'p' ? 12 : 0);
+  } else if (h >= 1 && h <= 6 && m[1].length === 1) h += 12;
+  return h * 60 + min;
 }

@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from 'react-dom';
 import { addDays, describe, fmtMinutes, isPast, midnight, type When } from '@shared/when';
 import type { Repeat } from '@shared/types';
+import { TimeTape, type DayHours, type TapeMark } from './TimeTape';
 
 const spring = { type: 'spring', stiffness: 520, damping: 34 } as const;
 const WD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -109,43 +110,6 @@ export function Seg<T extends string>({ options, value, onChange, size = 'md' }:
 
 /* ---------------- time ---------------- */
 
-/** Hours, minutes and am/pm as big touch targets. `value` is minutes after midnight. */
-export function TimeGrid({ value, onChange }: { value: number | null; onChange: (m: number) => void }) {
-  const v = value ?? 9 * 60;
-  const h24 = Math.floor(v / 60);
-  const m = v % 60;
-  const pm = h24 >= 12;
-  const h12 = h24 % 12 || 12;
-  const set = (h: number, mm: number) => onChange((((h % 24) + 24) % 24) * 60 + mm);
-  const nudge = (d: number) => onChange((v + d + 1440) % 1440);
-  return (
-    <div className="tgrid">
-      <div className="hours">
-        {[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => (
-          <button key={h} className={value !== null && h12 === h ? 'on' : ''} onClick={() => set((h % 12) + (pm ? 12 : 0), m)}>
-            {h}
-          </button>
-        ))}
-      </div>
-      <div className="side">
-        <Seg size="sm" options={[{ v: 'am', label: 'am' }, { v: 'pm', label: 'pm' }]} value={pm ? 'pm' : 'am'} onChange={(x) => set((h24 % 12) + (x === 'pm' ? 12 : 0), m)} />
-        <div className="mins">
-          {[0, 15, 30, 45].map((mm) => (
-            <button key={mm} className={value !== null && m === mm ? 'on' : ''} onClick={() => set(h24, mm)}>
-              :{String(mm).padStart(2, '0')}
-            </button>
-          ))}
-        </div>
-        <div className="nudge">
-          <button onClick={() => nudge(-5)} aria-label="5 minutes earlier">−5</button>
-          <span className="hand">{value === null ? '–' : fmtMinutes(v)}</span>
-          <button onClick={() => nudge(5)} aria-label="5 minutes later">+5</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const ClockIcon = () => (
   <svg viewBox="0 0 24 24" className="ico">
     <circle cx="12" cy="12" r="8.5" />
@@ -153,7 +117,7 @@ const ClockIcon = () => (
   </svg>
 );
 
-/** A time you can click (opens the grid) or nudge with ↑ ↓ (15 min). Replaces <input type="time">. */
+/** A time you can click (opens the tape) or nudge with ↑ ↓ (15 min). Replaces <input type="time">. */
 export function TimeField({ value, onChange, variant = 'box', align = 'left', label }: { value: number; onChange: (m: number) => void; variant?: 'box' | 'hand'; align?: 'left' | 'right'; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -174,8 +138,8 @@ export function TimeField({ value, onChange, variant = 'box', align = 'left', la
           {fmtMinutes(value)}
         </motion.span>
       </button>
-      <Popover open={open} onClose={() => setOpen(false)} align={align}>
-        <TimeGrid value={value} onChange={onChange} />
+      <Popover open={open} onClose={() => setOpen(false)} align={align} className="tt-pop">
+        <TimeTape value={value} onChange={onChange} label={label} />
       </Popover>
     </span>
   );
@@ -230,7 +194,7 @@ const REPEATS: { v: RepeatKind; label: string }[] = [
 ];
 const INTERVALS = [30, 60, 120, 180];
 
-export function WhenPicker({ value: w, onChange, now, onDone, onClear, bare = false }: { value: When; onChange: (w: When) => void; now: Date; onDone?: () => void; onClear?: () => void; bare?: boolean }) {
+export function WhenPicker({ value: w, onChange, now, onDone, onClear, bare = false, hours, marks }: { hours?: DayHours; marks?: TapeMark[]; value: When; onChange: (w: When) => void; now: Date; onDone?: () => void; onClear?: () => void; bare?: boolean }) {
   const today = midnight(now);
   const [cal, setCal] = useState(() => !!w.day && (+w.day - +today) / 86_400_000 > 6);
   const strip = Array.from({ length: 7 }, (_, i) => addDays(today, i));
@@ -250,12 +214,15 @@ export function WhenPicker({ value: w, onChange, now, onDone, onClear, bare = fa
     const d = new Date(+now + mins * 60_000);
     onChange({ ...w, day: midnight(d), minutes: d.getHours() * 60 + d.getMinutes(), repeat: w.repeat.kind === 'none' ? w.repeat : { kind: 'none' } });
   };
+  const start = hours?.workStartMin ?? 9 * 60;
+  const end = hours?.workEndMin ?? 18 * 60;
+  const onToday = !w.day || +w.day === +today;
   const presets: { label: string; on: () => void }[] = [
     { label: 'in 15 min', on: () => inMin(15) },
     { label: 'in 1 hour', on: () => inMin(60) },
-    { label: 'morning · 9', on: () => onChange({ ...w, minutes: 9 * 60 }) },
-    { label: 'lunch · 1', on: () => onChange({ ...w, minutes: 13 * 60 }) },
-    { label: 'evening · 6', on: () => onChange({ ...w, minutes: 18 * 60 }) },
+    { label: 'first thing', on: () => onChange({ ...w, minutes: start + 30 }) },
+    { label: 'after lunch', on: () => onChange({ ...w, minutes: 14 * 60 }) },
+    { label: 'before you leave', on: () => onChange({ ...w, minutes: Math.max(0, end - 30) }) },
   ];
   const showDay = w.repeat.kind === 'none' || w.repeat.kind === 'interval';
 
@@ -288,6 +255,7 @@ export function WhenPicker({ value: w, onChange, now, onDone, onClear, bare = fa
 
       <section className="when-sec">
         <div className="lbl">time</div>
+        <TimeTape value={w.minutes} onChange={(m) => onChange({ ...w, minutes: m })} hours={hours} marks={marks} nowMin={onToday ? now.getHours() * 60 + now.getMinutes() : undefined} label="time" />
         <div className="presets">
           {presets.map((p) => (
             <button key={p.label} className="chip" onClick={p.on}>
@@ -295,7 +263,6 @@ export function WhenPicker({ value: w, onChange, now, onDone, onClear, bare = fa
             </button>
           ))}
         </div>
-        <TimeGrid value={w.minutes} onChange={(m) => onChange({ ...w, minutes: m })} />
       </section>
 
       <section className="when-sec">

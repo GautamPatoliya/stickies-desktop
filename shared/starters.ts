@@ -15,10 +15,10 @@ export interface Starter {
 
 /** Office-friendly defaults offered during onboarding. */
 export const STARTERS: Starter[] = [
-  { id: 'water', text: 'drink water', when: 'every 2h at work', repeat: { kind: 'interval', minutes: 120 }, workOnly: true, color: 'mint', on: true },
-  { id: 'stretch', text: 'stretch a little', when: 'every 90 min at work', repeat: { kind: 'interval', minutes: 90 }, workOnly: true, color: 'lilac', on: true },
+  { id: 'water', text: 'drink water', when: 'through the day', repeat: { kind: 'interval', minutes: 120 }, workOnly: false, color: 'mint', on: true },
+  { id: 'stretch', text: 'stretch a little', when: 'every 90 min or so', repeat: { kind: 'interval', minutes: 90 }, workOnly: false, color: 'lilac', on: true },
   { id: 'standup', text: 'stand-up in 5', when: '10:25 am · work days', repeat: { kind: 'workdays' }, at: 10 * 60 + 25, workOnly: false, color: 'peach', on: true },
-  { id: 'eyes', text: 'eye break, look far away', when: 'every 20 min at work', repeat: { kind: 'interval', minutes: 20 }, workOnly: true, color: 'sky', on: false },
+  { id: 'eyes', text: 'eye break, look far away', when: 'every 20 min', repeat: { kind: 'interval', minutes: 20 }, workOnly: false, color: 'sky', on: false },
   { id: 'lunch', text: 'lunch break', when: '1:30 pm · work days', repeat: { kind: 'workdays' }, at: 13 * 60 + 30, workOnly: false, color: 'butter', on: true },
   { id: 'top3', text: "write tomorrow's top 3", when: '5:45 pm · work days', repeat: { kind: 'workdays' }, at: 17 * 60 + 45, workOnly: false, color: 'pink', on: false },
 ];

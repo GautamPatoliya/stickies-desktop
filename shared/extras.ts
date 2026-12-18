@@ -8,6 +8,7 @@ export interface CheckItem {
   done: boolean;
 }
 
+const MAX_ITEMS = 100;
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/i;
 // "- step", "* step", "• step", "[ ] step", "- [x] step"
 const ITEM_RE = /^\s*(?:[-*•]\s+|(?=\[[ xX]?\]))(?:\[([ xX]?)\]\s*)?(.*\S)\s*$/;
@@ -43,20 +44,38 @@ export interface SplitNote {
   items: CheckItem[];
 }
 
+/**
+ * Everything stays as typed: line breaks, numbers, indents, gaps. Only two things are lifted out,
+ * a link, and the "- steps" a note ends with (steps in the middle of other lines stay where they are).
+ */
 export function splitNote(input: string): SplitNote {
+  const lines = input.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trimEnd());
   const items: CheckItem[] = [];
-  const rest: string[] = [];
-  for (const line of input.split(/\r?\n/)) {
-    const m = line.match(ITEM_RE);
-    if (m && m[2]) items.push({ text: m[2].trim(), done: /x/i.test(m[1] ?? '') });
-    else if (line.trim()) rest.push(line.trim());
+  let end = lines.length;
+  while (end > 0) {
+    const m = lines[end - 1].match(ITEM_RE);
+    if (m && m[2]) items.unshift({ text: m[2].trim(), done: /x/i.test(m[1] ?? '') });
+    else if (lines[end - 1]) break;
+    end--;
   }
-  let body = rest.join(' ');
-  const found = body.match(URL_RE);
-  const link = safeLink(found?.[0]);
-  if (found) body = body.replace(found[0], ' ');
-  body = body.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
-  return { body, link, items: items.slice(0, 20) };
+  const rest = lines.slice(0, end);
+  let link: string | null = null;
+  for (let i = 0; i < rest.length && !link; i++) {
+    const found = rest[i].match(URL_RE);
+    link = safeLink(found?.[0]);
+    if (!found || !link) continue;
+    const at = found.index!;
+    const before = rest[i].slice(0, at).trimEnd();
+    const after = rest[i].slice(at + found[0].replace(/[.,;:!?]+$/, '').length).trimStart();
+    rest[i] = before && after ? (/^[,.;:!?]/.test(after) ? before + after : `${before} ${after}`) : before || after;
+    if (!rest[i].trim()) rest.splice(i, 1);
+  }
+  return { body: trimNote(rest.join('\n')), link, items: items.slice(0, MAX_ITEMS) };
+}
+
+/** Drops empty lines around a note, never anything inside it. */
+export function trimNote(s: string): string {
+  return s.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
 }
 
 /** The other way round: what the composer shows when you edit a note. */
@@ -71,6 +90,6 @@ export function normalizeItems(v: unknown): CheckItem[] {
   if (!Array.isArray(v)) return [];
   return v
     .filter((i): i is CheckItem => !!i && typeof i.text === 'string' && i.text.trim() !== '')
-    .slice(0, 20)
-    .map((i) => ({ text: i.text.trim().slice(0, 200), done: !!i.done }));
+    .slice(0, MAX_ITEMS)
+    .map((i) => ({ text: i.text.trim().slice(0, 500), done: !!i.done }));
 }

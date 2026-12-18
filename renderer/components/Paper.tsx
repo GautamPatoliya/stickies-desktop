@@ -5,7 +5,7 @@ import { tearPath } from '@shared/look';
 import { Clip, Pin } from './Pin';
 import { Sticker } from './Stickers';
 import type { StickerName } from '@shared/stickers';
-import type { Note, NoteColor, NoteLook, Paper as PaperKind } from '@shared/types';
+import type { NoteColor, NoteLook, Paper as PaperKind } from '@shared/types';
 
 const TORN: Partial<Record<PaperKind, { bottom?: boolean; right?: boolean }>> = {
   notebook: { bottom: true },
@@ -62,8 +62,4 @@ export function Paper({ paper, color, look, className = '', tilt = true, style, 
       {stk}
     </div>
   );
-}
-
-export function NoteText({ note }: { note: Note }) {
-  return <h3 className="hand">{note.text}</h3>;
 }

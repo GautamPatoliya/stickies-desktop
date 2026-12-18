@@ -1,6 +1,8 @@
 import * as chrono from 'chrono-node';
 import { COLORS } from './types';
 import type { NoteColor, Repeat } from './types';
+import { isListLine } from './lines';
+import { trimNote } from './extras';
 
 export interface Parsed {
   title: string;
@@ -52,12 +54,15 @@ export function pickColor(text: string, recent: NoteColor[]): NoteColor {
   return order.reduce((best, c) => (count(c) < count(best) ? c : best), order[0]);
 }
 
+const POLITE = /^(remind me to|remind me|remember to|don't forget to|dont forget to)\s+/i;
+
+/** Tidies the gap left where a time was read out of a line. */
 function cleanTitle(s: string): string {
   return s
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '')
     .replace(/\s+\b(at|on|by|in|every|from|for|around)$/i, '')
-    .replace(/^(remind me to|remind me|remember to|don't forget to|dont forget to)\s+/i, '')
+    .replace(POLITE, '')
     .trim();
 }
 
@@ -126,7 +131,26 @@ export function describeWhen(due: Date | null, repeat: Repeat, now = new Date())
 
 /** Offline plain-language parsing: "standup notes fri 10am", "water every 2h", "send the report at 4pm", "in 20". */
 export function parseInput(input: string, now = new Date()): Parsed {
-  const raw = input.trim();
+  const note = trimNote(input);
+  const lines = note.split('\n');
+  if (lines.length === 1) return parseLine(note.trim(), now);
+  // more than one line: the time is in the heading, or on a line of its own at the end.
+  // list lines are never read, so "2. call at 3pm" stays exactly that. every other line is kept as typed.
+  const plain = lines.map((_, i) => i).filter((i) => lines[i].trim() && !isListLine(lines[i]));
+  for (const i of new Set([plain[0], plain[plain.length - 1]])) {
+    if (i === undefined) continue;
+    const p = parseLine(lines[i].trim(), now);
+    if (!p.dueAt && p.repeat.kind === 'none') continue;
+    // a line that was only a time ("tomorrow 4pm") has done its job
+    const kept = [...lines];
+    if (p.bare) kept.splice(i, 1);
+    else kept[i] = /:\s*$/.test(lines[i]) && !p.title.endsWith(':') ? `${p.title}:` : p.title;
+    return { title: trimNote(kept.join('\n')) || note, dueAt: p.dueAt, repeat: p.repeat, color: guessColor(note), summary: p.summary };
+  }
+  return { title: note.replace(POLITE, ''), dueAt: null, repeat: { kind: 'none' }, color: guessColor(note), summary: describeWhen(null, { kind: 'none' }, now) };
+}
+
+function parseLine(raw: string, now: Date): Parsed & { bare: boolean } {
   const { repeat, rest } = extractRepeat(raw);
   // "tomorrow's top 3", "today's update": a possessive day word is part of the title, not a date
   const kept: string[] = [];
@@ -177,6 +201,9 @@ export function parseInput(input: string, now = new Date()): Parsed {
   }
 
   text = text.replace(/\u2060(\d+)\u2060/g, (_, i) => kept[Number(i)]);
-  const title = cleanTitle(text) || cleanTitle(raw) || raw;
-  return { title, dueAt, repeat, color: guessColor(raw), summary: describeWhen(dueAt, repeat, now) };
+  // no time read out: the words stay exactly as written
+  const timed = !!dueAt || repeat.kind !== 'none';
+  const left = timed ? cleanTitle(text) : raw.replace(POLITE, '');
+  const title = left || cleanTitle(raw) || raw;
+  return { bare: !left, title, dueAt, repeat, color: guessColor(raw), summary: describeWhen(dueAt, repeat, now) };
 }

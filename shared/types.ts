@@ -49,6 +49,10 @@ export interface Note {
   doneAt: string | null;
   /** Days (YYYY-MM-DD) this repeating note was completed, newest last, capped. */
   doneDays: string[];
+  /** Each time this repeating note was done, in minutes since 1970, oldest first, capped. */
+  doneLog: number[];
+  /** Each time this repeating note was put off, same form, so it can learn when not to come. */
+  snoozeLog?: number[];
   /** The sticker you picked; missing means one is chosen from the note's words. */
   sticker?: StickerChoice | null;
   /** Dragged somewhere on the desktop: stays there (px from the overlay's top-left) until done. */
@@ -78,6 +82,12 @@ export interface Settings {
   /** ISO time; while in the future no note pops up (presenting / focus). */
   pausedUntil: string | null;
   profileSource: 'daybook' | 'manual';
+  /** habits fit themselves to this person, from what they tick off and put off */
+  learn: boolean;
+  /** forget everything before this (minutes since 1970); null = use it all */
+  learnFrom: number | null;
+  /** habits were moved from work hours to the whole day (done once, see toWholeDay) */
+  wholeDay: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -96,6 +106,9 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   pausedUntil: null,
   profileSource: 'manual',
+  learn: true,
+  learnFrom: null,
+  wholeDay: false,
 };
 
 export interface NoteDraft {
@@ -122,6 +135,7 @@ export interface DaybookProfile {
 /**
  * Where the updater is. `off` = a dev/test build that never checks.
  * Mac builds are unsigned, so on a Mac a newer version is `available` (download + replace), never `ready`.
+ * On Windows `available` means the download failed: the installer can be fetched by hand while it keeps trying.
  */
 export type UpdatePhase = 'off' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error';
 
@@ -138,12 +152,20 @@ export interface UpdateState {
   notes?: { lead?: string; text: string }[];
   /** a plain-words reason the last check failed */
   error?: string;
-  /** when the last check finished, ISO */
+  /** a check is running (the phase stays put when a newer version is already known) */
+  checking: boolean;
+  /** when the last check that worked finished, ISO */
   checkedAt?: string;
+  /** when it looks again by itself, ISO */
+  nextCheckAt?: string;
+  /** set on the first start after an update: the version it came from */
+  updatedFrom?: string;
+  /** nobody has seen this offer in the window yet, so it waits on the desktop as a note */
+  desk: boolean;
   platform: string;
   /** Windows: restart applies the update. Mac (unsigned): download and replace by hand. */
   canInstallInPlace: boolean;
-  /** "later" was pressed for this version in this run: no popup until next start */
+  /** "tomorrow" was pressed for this version: quiet until the next morning */
   later: boolean;
   /** Mac: where to get the new version, and the command that lets macOS open it */
   mac?: { dmgUrl: string; releasesUrl: string; command: string };

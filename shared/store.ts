@@ -56,6 +56,9 @@ export function normalizeSettings(raw: Partial<Settings> | null): Settings {
   if (!Array.isArray(s.workingDays)) s.workingDays = DEFAULT_SETTINGS.workingDays;
   if (!PAPERS.includes(s.defaultPaper)) s.defaultPaper = 'sticky';
   if (typeof s.doodles !== 'boolean') s.doodles = true;
+  if (typeof s.learn !== 'boolean') s.learn = true;
+  if (!Number.isFinite(s.learnFrom)) s.learnFrom = null;
+  s.wholeDay = s.wholeDay === true;
   return s;
 }
 
@@ -70,6 +73,8 @@ export function normalizeNote(n: Note): Note {
     snoozeCount: n.snoozeCount ?? 0,
     doneAt: n.doneAt ?? null,
     doneDays: Array.isArray(n.doneDays) ? n.doneDays : [],
+    doneLog: Array.isArray(n.doneLog) ? n.doneLog.filter((m) => Number.isFinite(m)) : [],
+    snoozeLog: Array.isArray(n.snoozeLog) ? n.snoozeLog.filter((m) => Number.isFinite(m)) : [],
     pin: n.pin && typeof n.pin.x === 'number' && typeof n.pin.y === 'number' ? n.pin : null,
     link: safeLink(n.link),
     items: normalizeItems(n.items),

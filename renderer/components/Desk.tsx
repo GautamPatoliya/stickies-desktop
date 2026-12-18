@@ -108,9 +108,9 @@ export function TearCalendar({ now }: { now: Date }) {
   );
 }
 
-/** A little plant that grows a leaf for every day of your best habit streak (it keeps the leaves). */
-export function Plant({ streak }: { streak: number }) {
-  const leaves = Math.max(2, Math.min(9, streak + 1));
+/** A little plant: two leaves, and one more for each day this week a habit was done. */
+export function Plant({ days }: { days: number }) {
+  const leaves = Math.max(2, Math.min(9, days + 2));
   const L = Array.from({ length: leaves }, (_, i) => {
     const side = i % 2 ? 1 : -1;
     const y = 44 - i * 4.2;
@@ -118,7 +118,7 @@ export function Plant({ streak }: { streak: number }) {
     return { side, y, len, rot: side * (38 - i * 2) };
   });
   return (
-    <div className="plant" title={streak >= 2 ? `grows with your habits · ${streak} days in a row` : 'grows with your habits'}>
+    <div className="plant" title="grows a leaf for each day this week with a habit done">
       <svg viewBox="0 0 60 84" aria-hidden>
         <ellipse cx="30" cy="81" rx="20" ry="2.6" fill="rgba(40,25,10,.16)" />
         <path className="stem" d={`M30 58 C29 ${50 - leaves * 2} 31 ${44 - leaves * 3} 30 ${40 - leaves * 4}`} />
@@ -141,15 +141,15 @@ export function Plant({ streak }: { streak: number }) {
 }
 
 /** A small slip that shows up on Friday afternoon and the weekend: what this week added up to. */
-export function WeekSlip({ done, habitDays, now }: { done: number; habitDays: number; now: Date }) {
+export function WeekSlip({ done, habits, now }: { done: number; habits: number; now: Date }) {
   const day = now.getDay();
   if (!((day === 5 && now.getHours() >= 14) || day === 6 || day === 0)) return null;
-  if (done + habitDays === 0) return null;
+  if (done + habits === 0) return null;
   return (
     <div className="week-slip">
       <div className="ws-head">this week</div>
       <div className="ws-row"><span>things done</span><b>{done}</b></div>
-      <div className="ws-row"><span>habit days kept</span><b>{habitDays}</b></div>
+      <div className="ws-row"><span>habits ticked</span><b>{habits}</b></div>
       <div className="ws-line" />
       <div className="ws-foot hand">{done >= 15 ? 'a big week. rest well.' : done >= 5 ? 'a good week.' : 'every bit counts.'}</div>
     </div>

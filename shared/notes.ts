@@ -1,7 +1,8 @@
-import { normalizeItems, safeLink } from './extras';
+import { normalizeItems, safeLink, trimNote } from './extras';
 import { randomLook } from './look';
 import { guessColor } from './parse';
-import { dayKey, isWorkTime, nextOccurrence } from './recur';
+import { dayKey } from './recur';
+import { nextFor } from './sense';
 import { DEFAULT_SETTINGS, type Note, type NoteDraft, type Settings } from './types';
 
 export function newId(): string {
@@ -11,11 +12,11 @@ export function newId(): string {
 export function createNote(draft: NoteDraft, s: Settings, now = new Date()): Note {
   return {
     id: newId(),
-    text: draft.text.trim(),
+    text: trimNote(draft.text),
     dueAt: draft.dueAt,
     repeat: draft.repeat,
-    // habits made during work hours follow work hours; ones made in the evening are personal
-    workOnly: draft.workOnly ?? (draft.repeat.kind === 'interval' && isWorkTime(now, s)),
+    // habits live in the whole day, quiet hours aside, unless work hours were asked for
+    workOnly: draft.workOnly ?? false,
     paper: draft.paper ?? s.defaultPaper,
     color: draft.color ?? guessColor(draft.text),
     look: draft.look ?? randomLook(),
@@ -27,19 +28,24 @@ export function createNote(draft: NoteDraft, s: Settings, now = new Date()): Not
     createdAt: now.toISOString(),
     doneAt: null,
     doneDays: [],
+    doneLog: [],
     pin: null,
   };
 }
 
+// about a year of days, and a good few months of every-two-hours
+const MAX_DAYS = 400;
+const MAX_LOG = 2000;
+
 /** Done: one-off notes get crumpled; repeating notes roll to their next time. */
 export function completeNote(n: Note, s: Settings, now = new Date()): Note {
-  const doneDays = [...n.doneDays.filter((d) => d !== dayKey(now)), dayKey(now)].slice(-120);
+  const doneDays = [...n.doneDays.filter((d) => d !== dayKey(now)), dayKey(now)].slice(-MAX_DAYS);
   if (n.repeat.kind !== 'none') {
-    const anchor = n.dueAt ? new Date(n.dueAt) : now;
-    const next = nextOccurrence(n.repeat, anchor, now, s, n.workOnly);
     // a repeating checklist starts fresh each time
+    const doneLog = [...(n.doneLog ?? []), Math.floor(now.getTime() / 60_000)].slice(-MAX_LOG);
+    const next = nextFor({ ...n, doneDays, doneLog }, now, s);
     const items = n.items?.map((i) => ({ ...i, done: false }));
-    return { ...n, state: 'waiting', dueAt: next ? next.toISOString() : null, snoozeCount: 0, doneDays, pin: null, ...(items ? { items } : {}) };
+    return { ...n, state: 'waiting', dueAt: next ? next.toISOString() : null, snoozeCount: 0, doneDays, doneLog, pin: null, ...(items ? { items } : {}) };
   }
   return { ...n, state: 'done', doneAt: now.toISOString(), doneDays, pin: null };
 }
@@ -50,20 +56,40 @@ export function snoozeNote(n: Note, minutes: number, now = new Date()): Note {
     state: 'waiting',
     dueAt: new Date(now.getTime() + minutes * 60_000).toISOString(),
     snoozeCount: n.snoozeCount + 1,
+    ...putOff(n, now),
     pin: null,
   };
 }
 
-export function snoozeUntil(n: Note, at: Date): Note {
-  return { ...n, state: 'waiting', dueAt: at.toISOString(), snoozeCount: n.snoozeCount + 1, pin: null };
+/** A habit put off is a hint about the time of day; a one-off note put off is just a note put off. */
+function putOff(n: Note, now: Date): Partial<Note> {
+  return n.repeat.kind === 'interval' ? { snoozeLog: [...(n.snoozeLog ?? []), Math.floor(now.getTime() / 60_000)].slice(-400) } : {};
 }
 
-export function restoreNote(n: Note, now = new Date()): Note {
-  const due = n.dueAt && new Date(n.dueAt) > now ? n.dueAt : null;
-  return { ...n, state: 'waiting', doneAt: null, dueAt: due };
+export function snoozeUntil(n: Note, at: Date, now = new Date()): Note {
+  return { ...n, state: 'waiting', dueAt: at.toISOString(), snoozeCount: n.snoozeCount + 1, ...putOff(n, now), pin: null };
 }
 
-/** Snooze presets shown on the desktop note. */
+/** Takes back the latest "done" of today, for a slip of the finger. The next time stays as it is. */
+export function undoLast(n: Note, now = new Date()): Note {
+  const log = n.doneLog ?? [];
+  const today = dayKey(now);
+  const isToday = (m: number | undefined) => m !== undefined && dayKey(new Date(m * 60_000)) === today;
+  if (!isToday(log.at(-1))) return n;
+  const doneLog = log.slice(0, -1);
+  return { ...n, doneLog, doneDays: isToday(doneLog.at(-1)) ? n.doneDays : n.doneDays.filter((d) => d !== today) };
+}
+
+/** Stopping a habit keeps what was done: it's crumpled, so looking back still shows those days. */
+export function stopHabit(n: Note, now = new Date()): Note {
+  return { ...n, state: 'done', doneAt: now.toISOString(), pin: null };
+}
+
+export function restoreNote(n: Note, s: Settings, now = new Date()): Note {
+  const due = n.dueAt && new Date(n.dueAt) > now ? new Date(n.dueAt) : nextFor(n, now, s);
+  return { ...n, state: 'waiting', doneAt: null, dueAt: due?.toISOString() ?? null };
+}
+
 /**
  * Snooze choices that fit an office day: a short break, an hour, after lunch,
  * before you leave, tomorrow morning. Only the ones still ahead today are offered.

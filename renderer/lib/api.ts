@@ -45,6 +45,14 @@ function mockBridge(): Bridge {
   // a few days of history so the habits screen has stamps to show (mock only)
   const ago = (d: number) => { const x = new Date(now - d * 86_400_000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
   notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneDays: [ago(5), ago(3), ago(2), ago(1)] } : n.text.startsWith('write tomorrow') ? { ...n, doneDays: [ago(6)] } : n.text.startsWith('reply to the client') ? { ...n, createdAt: new Date(now - 4 * 86_400_000).toISOString() } : n.text.startsWith('tidy up') ? { ...n, createdAt: new Date(now - 6 * 86_400_000).toISOString() } : n));
+  // water counted through the day, a list that keeps its lines, and finished notes to look back at (mock only)
+  const mins = (d: number, h: number) => { const x = new Date(now - d * 86_400_000); x.setHours(h, 12, 0, 0); return Math.floor(x.getTime() / 60_000); };
+  notes = notes.map((n) => (n.text === 'drink water' ? { ...n, doneLog: [5, 3, 2, 1].flatMap((d) => [10, 12, 15, 17].slice(0, (d % 4) + 1).map((h) => mins(d, h))) } : n));
+  notes.push(createNote({ text: 'Sprint plan:\n1. fix the login bug\n2. ship the checkout build\n3. tell QA', dueAt: null, repeat: { kind: 'none' } }, settings));
+  ['send the weekly report', 'submit expense claims', 'Standup:\n1. login fix shipped\n2. checkout in review', 'follow up with design', 'share the roadmap deck'].forEach((text, i) => {
+    const n = createNote({ text, dueAt: null, repeat: { kind: 'none' } }, settings);
+    notes.push({ ...n, state: 'done', doneAt: new Date(mins(1 + ((i * 3) % 7), 11 + i) * 60_000).toISOString() });
+  });
   // ?due=N previews N notes already on the desktop (mock only)
   const demoDue = Number(new URLSearchParams(location.search).get('due') ?? 0);
   // &gap=M sets the minutes between them (default 20); a small gap previews a pile
@@ -69,7 +77,7 @@ function mockBridge(): Bridge {
     'notes:update': (p) => upd(p.id, (n) => ({ ...n, ...p.patch })),
     'notes:done': (id) => upd(id, (n) => completeNote(n, settings)),
     'notes:snooze': (p) => upd(p.id, (n) => (p.at ? snoozeUntil(n, new Date(p.at)) : snoozeNote(n, p.minutes ?? 15))),
-    'notes:restore': (id) => upd(id, (n) => restoreNote(n)),
+    'notes:restore': (id) => upd(id, (n) => restoreNote(n, settings)),
     'notes:delete': (id) => setNotes(notes.filter((n) => n.id !== id)),
     'settings:get': () => settings,
     'settings:set': (patch) => {
@@ -80,10 +88,12 @@ function mockBridge(): Bridge {
     'daybook:profile': () => ({ name: 'gautam', workingDays: [1, 2, 3, 4, 5, 6], workStartMin: 600, workEndMin: 1140 }),
     'app:info': () => ({ version: '0.1.0', shortcutOk: true, platform: 'browser' }),
     // a plain browser never updates: it says so instead of pretending to be up to date
-    'updates:state': () => ({ phase: 'off', current: '0.1.0', platform: 'browser', canInstallInPlace: false, later: false }),
-    'updates:check': () => ({ phase: 'off', current: '0.1.0', platform: 'browser', canInstallInPlace: false, later: false }),
+    'updates:state': () => ({ phase: 'off', current: '0.1.0', platform: 'browser', canInstallInPlace: false, later: false, checking: false, desk: false }),
+    'updates:check': () => ({ phase: 'off', current: '0.1.0', platform: 'browser', canInstallInPlace: false, later: false, checking: false, desk: false }),
     'updates:install': () => ({ ok: false, error: 'updates only run in the installed app.' }),
     'updates:later': () => undefined,
+    'updates:show': () => undefined,
+    'updates:welcomed': () => undefined,
     'updates:quit': () => undefined,
     'updates:changelog': async () => '',
     'app:openLink': (url: string) => {
@@ -183,6 +193,9 @@ export const api = {
   checkUpdates: () => call<UpdateInfo>('updates:check'),
   installUpdate: () => call<{ ok: boolean; error?: string }>('updates:install'),
   updateLater: () => call('updates:later'),
+  /** open the window, where the update card is waiting */
+  showUpdate: () => call('updates:show'),
+  updateWelcomed: () => call('updates:welcomed'),
   quitForUpdate: () => call('updates:quit'),
   changelog: () => call<string>('updates:changelog'),
   openLink: (url: string) => call<boolean>('app:openLink', url),

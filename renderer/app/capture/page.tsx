@@ -6,6 +6,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { api } from '@/lib/api';
 import { Paper } from '@/components/Paper';
 import { parseInput } from '@shared/parse';
+import { linkLabel, splitNote } from '@shared/extras';
+import { handSize } from '@shared/lines';
+import { onNoteEnter } from '@/lib/note-keys';
+import { ScrollArea } from '@/components/ScrollArea';
 import { randomLook, rng } from '@shared/look';
 import { PAPERS, type Paper as PaperKind } from '@shared/types';
 
@@ -24,7 +28,9 @@ export default function Capture() {
   const dragRef = useRef<{ ox: number; oy: number } | null>(null);
   const look = useMemo(() => (round === 0 ? randomLook(rng(42)) : randomLook()), [round]);
   const ta = useRef<HTMLTextAreaElement>(null);
-  const parsed = text.trim() ? parseInput(text) : null;
+  // same reading as the composer: link and steps lifted out, everything else as typed
+  const split = splitNote(text);
+  const parsed = text.trim() ? parseInput(split.body || (split.link ? linkLabel(split.link) : 'checklist')) : null;
 
   useEffect(() => {
     document.documentElement.classList.add('clear');
@@ -55,14 +61,13 @@ export default function Capture() {
   const stick = async () => {
     if (!parsed) return;
     setPhase('stuck');
-    await api.createNote({ text: parsed.title, dueAt: parsed.dueAt?.toISOString() ?? null, repeat: parsed.repeat, paper, color: parsed.color });
+    await api.createNote({ text: parsed.title, dueAt: parsed.dueAt?.toISOString() ?? null, repeat: parsed.repeat, paper, color: parsed.color, link: split.link, items: split.items });
     setText('');
   };
 
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void stick();
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter') {
+      onNoteEnter(e, () => void stick());
     } else if (e.key === 'Escape') {
       setPhase('gone');
     } else if (e.key === 'Tab') {
@@ -86,7 +91,7 @@ export default function Capture() {
     if (phase !== 'open' || e.button !== 0) return;
     const t = e.target as HTMLElement;
     // Type and read the footer; grab anywhere else on the note (tape, margins, paper).
-    if (t.closest('textarea, .parse, .foot, a, button')) return;
+    if (t.closest('textarea, .cap-write, .parse, .foot, a, button')) return;
     e.preventDefault();
     dragRef.current = { ox: e.clientX, oy: e.clientY };
     setDragging(true);
@@ -124,9 +129,10 @@ export default function Capture() {
           >
             <motion.div animate={phase === 'stuck' ? { scale: [1, 1.03, 1] } : {}} transition={{ duration: 0.22 }}>
               <Paper paper={paper} color={parsed?.color ?? 'butter'} look={look} tilt={false} sticker={stickerFor(parsed?.title ?? '')}>
+                <ScrollArea className="cap-write nodrag" cap>
                 <textarea
                   ref={ta}
-                  className="nodrag"
+                  className={`nodrag sz-${handSize(text)}`}
                   value={text}
                   placeholder="write anything…"
                   rows={3}
@@ -134,9 +140,10 @@ export default function Capture() {
                   onKeyDown={onKey}
                   spellCheck={false}
                 />
+                </ScrollArea>
                 <div className="parse nodrag">{parsed ? parsed.summary : 'try “send the report at 4pm” or “water every 2h”'}</div>
                 <div className="foot nodrag">
-                  <span>↵ stick · esc toss</span>
+                  <span>↵ stick · ⇧↵ line · esc toss</span>
                   <span>tab · {paper}</span>
                 </div>
               </Paper>
